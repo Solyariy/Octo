@@ -108,5 +108,6 @@ When the user requests a durable behavior change, record it here or in the relev
 - `src/AGENTS.md` — all application code: FastAPI entrypoint, settings, and the `api`/`db`/`embedders`/`link_scrapers`/`recipe_parser`/`services`/`utils` packages below it
 - `alembic/AGENTS.md` — Postgres migration environment, revision layout, and the generate/apply workflow
 - `cli/AGENTS.md` — every hand-run CLI and smoke-test script; CLI entrypoints never live in `src`
+- `seeds/AGENTS.md` — post url lists read by the seeder and the recipe benchmark
 - `postman/AGENTS.md` — Postman collection + local environment for every endpoint, with automatic JWT login/refresh
 - Root owns packaging (`pyproject.toml`, `uv.lock`), the `Makefile` (dev shortcuts), containerization (`Dockerfile`, `docker-compose.yml`, `.dockerignore`), `alembic.ini`, ignore files, `README.md`, and `docs/` (`current-state.md`: recipe parser status, benchmark results, GPU PC state, next steps; `inkling-gguf-fix.md`: patching Unsloth Inkling 2 Mini GGUFs for llama.cpp; `inkling-model-summary.md`: Inkling results and comparison with other models)

@@ -8,7 +8,7 @@ from src.api.schemas import InputPost
 from src.db.postgres.init_db import postgres_lifespan
 from src.db.postgres.manager import PostgresManager
 
-DEFAULT_FILE = Path(__file__).with_name("seed_urls.txt")
+DEFAULT_FILE = Path(__file__).parents[1] / "seeds" / "seed_urls.txt"
 
 
 def read_urls(path: Path) -> list[str]:

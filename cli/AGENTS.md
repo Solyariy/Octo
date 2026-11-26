@@ -15,13 +15,11 @@
 - `qwen.py` — loads `QWEN3_4B`, encodes three passages, exits non-zero if the paraphrase pair is not more similar than the unrelated pair
 - `nvidia_cosmos.py` — runs only from `.venv-cosmos` (transformers 4.x, recipe in the root `AGENTS.md`); downloads a sample clip, embeds it and six captions through `CosmosEmbeddingManager`, exits non-zero if vectors are not `output_dim`-wide or the expected caption does not rank first; its `download_video` is a smoke-test helper, production downloads belong in `src.utils.basic`
 - `postgres.py` — upserts the admin user (`--email`, default `admin@octo.local`; `--password`, default `admin`) straight into Postgres via `PostgresManager.upsert_user`; testing environments only, needs migrated tables (`alembic upgrade head`)
-- `seeder.py` — reads `seed_urls.txt` (or `--file`; one url per line, `#` comments) and inserts the urls as `PENDING` posts owned by `--email` (default `admin@octo.local`) via `PostgresManager.insert_posts_bulk`; existing urls are skipped, exits 1 when the user is missing (run `make admin`). Needs migrated tables
-- `seed_urls.txt` — the seed post urls; keep them stripped of share/tracking query params so the unique `posts.url` dedups them
+- `seeder.py` — reads `../seeds/seed_urls.txt` (or `--file`; one url per line, `#` comments) and inserts the urls as `PENDING` posts owned by `--email` (default `admin@octo.local`) via `PostgresManager.insert_posts_bulk`; existing urls are skipped, exits 1 when the user is missing (run `make admin`). Needs migrated tables
 - `qdrant_backfill.py` — copies `posts.created_at` into the Qdrant payload of every point of each `SUCCESS` post (`set_payload` filtered by `post_id`), after ensuring payload indexes; idempotent, `--dry-run` only lists. Needs Postgres and Qdrant up
 - `embedder_registry.py` — prints every `EmbeddersEnum` member's backend, dim and load kwargs
 - `recipe_bench.py` — recipe-parser benchmark over `src.recipe_parser.bench`: `prepare [--file]` scrapes + downloads reels to `temp/recipes/media/<shortcode>` (cached; reuses `temp/instagram/<shortcode>` downloads before scraping; aborts on `ScraperStatusError`), `download-models [--pipelines]` pre-fetches weights so timings exclude downloads, `run [--pipelines a,b] [--file] [--limit N]` prints a per-pipeline summary and writes `temp/recipes/runs/<UTC>/`, `list` prints `PIPELINES`
 - `recipe_parser.py` — parses one reel (url, shortcode, or local video with `--caption-file`) through `RecipePipeline` with `--pipeline` or per-role `--asr/--ocr/--slm` overrides, `--force-av` to run audio+OCR after a caption hit; prints the `ParseResult` JSON, exits 1 without a recipe
-- `seed_urls_recipies.txt` — the recipe test set: cooking reels whose recipe lives in the description, the audio or on-screen text; default `--file` of `recipe_bench.py`
 
 ## Local Contracts
 

@@ -2,7 +2,7 @@
 
 Run with:
 
-    uv run python -m cli.recipe_bench prepare [--file cli/seed_urls_recipies.txt]
+    uv run python -m cli.recipe_bench prepare [--file seeds/seed_urls_recipies.txt]
     uv run python -m cli.recipe_bench download-models [--pipelines hf-qwen,mlx-gemma]
     uv run python -m cli.recipe_bench run [--pipelines ...] [--limit N]
     uv run python -m cli.recipe_bench list
@@ -29,7 +29,7 @@ from src.recipe_parser.bench import (
 )
 from src.recipe_parser.factory import get_parser_model
 
-DEFAULT_URLS = Path(__file__).parent / "seed_urls_recipies.txt"
+DEFAULT_URLS = Path(__file__).parents[1] / "seeds" / "seed_urls_recipies.txt"
 
 
 def _pipelines(value: str | None) -> list[str]:

@@ -32,7 +32,7 @@ migration: ## Create an Alembic revision; requires name=<slug>, optional rev=<id
 admin: ## Upsert the admin user (testing only); args="--email ... --password ..."
 	uv run python -m cli.postgres $(args)
 
-seed: ## Insert seed post urls as PENDING for the admin user; optional file=<path> (default cli/seed_urls.txt), args="--email ..."
+seed: ## Insert seed post urls as PENDING for the admin user; optional file=<path> (default seeds/seed_urls.txt), args="--email ..."
 	uv run python -m cli.seeder $(if $(file),--file "$(file)") $(args)
 
 smoke: ## Call GET /health on the local API (server must be up)

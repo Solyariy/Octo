@@ -35,7 +35,7 @@ VRAM is whole-GPU usage after a very short prompt, including about 0.3 GB of bas
 
 ## 3. Benchmark
 
-The test set is the 4 reels in `cli/seed_urls_recipies.txt`:
+The test set is the 4 reels in `../seeds/seed_urls_recipies.txt`:
 
 | Shortcode | Content | Recipe source |
 |---|---|---|
