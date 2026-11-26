@@ -6,7 +6,7 @@
 
 | Area | State |
 |---|---|
-| Recipe parser | Remote only: every model (Whisper ASR, Qwen3-VL OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `src/recipe_parser/pipelines/` (`asr-ocr-*` today; ASR + SLM and single-visual-model pipelines planned). CLI only, not wired into the API or `OmniPipeline` |
+| Recipe parser | Remote only: every model (Whisper ASR, Qwen3.5-2B OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `src/recipe_parser/pipelines/` (`asr-ocr-*` today; ASR + SLM and single-visual-model pipelines planned). CLI only, not wired into the API or `OmniPipeline` |
 | Benchmark results | Stored on the Mac in `temp/recipes/runs/`. Valid runs: `20261116T210634Z`, `20261116T220913Z` (old local-backend pipelines, removed since). Ignore `20261116T202411Z` (validation bug, mostly empty recipes). No benchmark run of the remote-only `asr-ocr-*` pipelines yet |
 | GPU PC | Serves every parser model through llama-swap at `http://192.168.31.49:8080` (LAN). **Octo is not installed there** |
 | Recipe model choice | Recommended below, not yet wired into a production path |
@@ -27,8 +27,9 @@
 | `qwen35-9b` (alias `gpt-4o-mini`) | Qwen3.5 9B, Q8_0 | 9.3 GB |
 | `qwen35-27b` | Qwen3.5 27B, UD-Q3_K_XL | 15.3 GB |
 | `qwen35-35b` | Qwen3.5 35B A3B, UD-Q4_K_XL, `--n-cpu-moe 16` | 14.6 GB |
-| `qwen3vl-4b` | Qwen3-VL 4B Instruct, Q8_0 + F16 mmproj, vision (added 2026-11-26) | 8.1 GB |
-| `qwen3vl-8b` | Qwen3-VL 8B Instruct, Q8_0 + F16 mmproj, vision (added 2026-11-26) | 12.1 GB |
+| `qwen35-2b` | Qwen3.5 2B, Q8_0 + F16 mmproj, vision; the parser's OCR model (added 2026-11-26) | 3.4 GB |
+| `qwen3vl-4b` | Qwen3-VL 4B Instruct, Q8_0 + F16 mmproj, vision; not used by the parser (added 2026-11-26) | 8.1 GB |
+| `qwen3vl-8b` | Qwen3-VL 8B Instruct, Q8_0 + F16 mmproj, vision; not used by the parser (added 2026-11-26) | 12.1 GB |
 | `whisper-turbo` | Whisper large-v3-turbo, whisper.cpp `whisper-server` (CUDA build in `~/Work/whisper.cpp`), ASR (added 2026-11-26) | — |
 
 VRAM is whole-GPU usage after a very short prompt, including about 0.3 GB of baseline use. About 13.5 GB of weights fits fully on the GPU with a 16k context. Larger models must be MoE and use `--n-cpu-moe`.
@@ -50,7 +51,7 @@ The test set is the 4 reels in `../seeds/seed_urls_recipies.txt`:
 
 ### Results
 
-Per-model ASR, OCR and SLM results, recommendations and limits are in `docs/models-benchmarks.md`. In short: Qwen3.5-27B UD-Q3_K_XL gives the best quality and Gemma 4 26B-A4B QAT is the fastest. Those results came from the removed local backends (HF Whisper, Qwen3.5-2B OCR); the remote-only pipelines use whisper.cpp Whisper large-v3-turbo and Qwen3-VL 4B OCR and still need a benchmark run.
+Per-model ASR, OCR and SLM results, recommendations and limits are in `docs/models-benchmarks.md`. In short: Qwen3.5-27B UD-Q3_K_XL gives the best quality and Gemma 4 26B-A4B QAT is the fastest. Those results came from the removed local backends (HF Whisper, Qwen3.5-2B bf16 OCR); the remote-only pipelines use whisper.cpp Whisper large-v3-turbo and Qwen3.5-2B Q8_0 OCR and still need a benchmark run.
 
 ## 4. Gotchas
 
@@ -64,8 +65,8 @@ Per-model ASR, OCR and SLM results, recommendations and limits are in `docs/mode
 - [ ] Score `temp/recipes/runs/20261116T220913Z/judge/*.md` with an LLM judge.
 - [ ] Add more reels, especially Ukrainian speech and on-screen-only recipes. Keep `Dfkc1b-ofqG` as the stress reel.
 - [ ] Benchmark the remote `asr-ocr-*` pipelines (`cli.recipe_bench run`) and compare with the old local runs.
-- [ ] Clean up OCR output: drop fillers such as "There is no text visible in this video frame." (Qwen3-VL), `none`, `N/A`.
-- [ ] Build the planned pipelines in `src/recipe_parser/pipelines/`: ASR + SLM (no OCR), and a single visual model (Qwen3-VL on keyframes + caption).
+- [ ] Clean up OCR output: drop fillers such as "There is no text visible in this video frame.", `none`, `N/A`.
+- [ ] Build the planned pipelines in `src/recipe_parser/pipelines/`: ASR + SLM (no OCR), and a single visual model (Qwen3.5 on keyframes + caption; Qwen3-VL-8B as the comparison).
 - [ ] Tune `GATE_THRESHOLD`, `KEYFRAME_FPS`, `MAX_KEYFRAMES` and the keyframe difference threshold from results.
 - [ ] Wire the chosen pipeline into the API or `OmniPipeline`.
 - [ ] Optional: try Qwen3.5-27B IQ4_XS, and a lower `--n-cpu-moe` for the 35B-A3B.

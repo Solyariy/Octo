@@ -15,7 +15,7 @@ ASR, OCR, SLM = ParserRole.ASR, ParserRole.OCR, ParserRole.SLM
 def _asr_ocr(slm: M) -> PipelineConfig:
     return PipelineConfig(
         AsrOcrSlmPipeline,
-        {ASR: M.WHISPER_TURBO, OCR: M.QWEN3VL_4B_OCR, SLM: slm},
+        {ASR: M.WHISPER_TURBO, OCR: M.QWEN35_2B_OCR, SLM: slm},
     )
 
 

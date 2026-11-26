@@ -1,0 +1,9 @@
+configs:
+  base:
+    keywords: "qwen27,base,golden"
+    pipeline: "asr-ocr-slm"
+    components:
+      # as in ParserModelsEnum
+      asr: "whisper-large-v3-turbo"
+      ocr: "qwen3.5-2b-q8-ocr"
+      slm: "qwen3.5-27b-q3kxl"

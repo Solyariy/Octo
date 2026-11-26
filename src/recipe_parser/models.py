@@ -27,9 +27,8 @@ class ParserModelsEnum(StrEnum):
 
     # ASR: Whisper only (whisper.cpp `whisper-server`); Qwen3-ASR has no Ukrainian.
     WHISPER_TURBO = "whisper-large-v3-turbo"
-    # OCR on keyframes (llama-server + mmproj)
-    QWEN3VL_4B_OCR = "qwen3-vl-4b-q8-ocr"
-    QWEN3VL_8B_OCR = "qwen3-vl-8b-q8-ocr"
+    # OCR on keyframes: Qwen3.5 is natively multimodal (llama-server + mmproj)
+    QWEN35_2B_OCR = "qwen3.5-2b-q8-ocr"
     # SLM: text -> recipe JSON (GGUF quants sized for the 16 GB GPU)
     QWEN35_9B = "qwen3.5-9b-q8"
     QWEN35_27B = "qwen3.5-27b-q3kxl"
@@ -47,15 +46,10 @@ PARSER_MODEL_CONFIG: dict[ParserModelsEnum, ParserModelSpec] = {
         "whisper-turbo",
         "ggerganov/whisper.cpp",
     ),
-    ParserModelsEnum.QWEN3VL_4B_OCR: ParserModelSpec(
+    ParserModelsEnum.QWEN35_2B_OCR: ParserModelSpec(
         ParserRole.OCR,
-        "qwen3vl-4b",
-        "Qwen/Qwen3-VL-4B-Instruct-GGUF",
-    ),
-    ParserModelsEnum.QWEN3VL_8B_OCR: ParserModelSpec(
-        ParserRole.OCR,
-        "qwen3vl-8b",
-        "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "qwen35-2b",
+        "unsloth/Qwen3.5-2B-GGUF",
     ),
     ParserModelsEnum.QWEN35_9B: ParserModelSpec(
         ParserRole.SLM,

@@ -30,6 +30,8 @@ The language is restricted to `en` and `uk`. Times are seconds per reel, average
 |---|---|---|---|---|
 | `hf-qwen3.5-2b-ocr` | `Qwen/Qwen3.5-2B` | CUDA | **28 s / reel** | **The default.** Readable, but its mistakes look plausible: it can turn Ukrainian into Russian, invent text, and leak template text (`none`, `N/A`, `assistant<think>`) |
 | `hf-qwen3.5-2b-ocr` | same | MPS | 115 s on `test.mp4` | |
+| `qwen3.5-2b-q8-ocr` | `unsloth/Qwen3.5-2B-GGUF` (Q8_0 + F16 mmproj) | CUDA, llama-swap | 8.3 s on `DcqUwgqugH2` | **Current remote default.** 14 lines; still emits a `no text` filler. Not yet run on the 4 reels |
+| `qwen3-vl-4b-q8-ocr` (removed) | `Qwen/Qwen3-VL-4B-Instruct-GGUF` (Q8_0) | CUDA, llama-swap | 15.9 s on `DcqUwgqugH2`, 39.5 s on `Dfkc1b-ofqG` | Briefly the remote OCR. Kept Ukrainian, but adds "There is no text visible in this video frame.". Replaced by Qwen3.5-2B |
 | `hf-paddleocr-vl-1.5` | `PaddlePaddle/PaddleOCR-VL-1.5` | CUDA | 238 s / reel | About 8x slower than Qwen3.5-2B and less readable. Dropped |
 | `hf-paddleocr-vl-1.5` | same | MPS | 2,701 s on `test.mp4`, 734 s on the stress reel | Too slow to use |
 | `mlx-paddleocr-vl-1.5-8bit` | `mlx-community/PaddleOCR-VL-1.5-8bit` | MLX | **36 s** on `test.mp4` | Same text as the HF version, about 75x faster on the Mac |

@@ -8,7 +8,7 @@ One command on the Mac parses an Instagram reel into an English recipe JSON. **N
 
 ```
 Mac: scrape (or reuse temp/ cache) → decode audio (WAV) + sample keyframes (JPEG)
-     → HTTP to llama-swap on the PC: Whisper (ASR), Qwen3-VL (OCR), SLM (recipe JSON)
+     → HTTP to llama-swap on the PC: Whisper (ASR), Qwen3.5-2B (OCR), SLM (recipe JSON)
      → ParseResult JSON saved on the Mac
 ```
 
@@ -35,7 +35,7 @@ Files on the PC, in `~/Work/llama/`:
 | `llama-swap.service` | systemd unit source (copied to `/etc/systemd/system/`) |
 | `install-service.sh` | one-shot installer, run with sudo |
 
-Models the parser uses (llama-swap IDs): `whisper-turbo` (ASR), `qwen3vl-4b` / `qwen3vl-8b` (OCR), `qwen35-9b`, `qwen35-27b`, `qwen35-35b`, `gemma4-12b`, `gemma4-26b` (SLM).
+Models the parser uses (llama-swap IDs): `whisper-turbo` (ASR), `qwen35-2b` (OCR), `qwen35-9b`, `qwen35-27b`, `qwen35-35b`, `gemma4-12b`, `gemma4-26b` (SLM).
 
 ### 2.1 llama-swap service
 
@@ -129,8 +129,7 @@ Models (`--asr/--ocr/--slm` values) → llama-swap IDs:
 | Role | Octo slug | llama-swap ID |
 |---|---|---|
 | ASR | `whisper-large-v3-turbo` | `whisper-turbo` |
-| OCR | `qwen3-vl-4b-q8-ocr` | `qwen3vl-4b` |
-| OCR | `qwen3-vl-8b-q8-ocr` | `qwen3vl-8b` |
+| OCR | `qwen3.5-2b-q8-ocr` | `qwen35-2b` |
 | SLM | `qwen3.5-9b-q8` | `qwen35-9b` |
 | SLM | `qwen3.5-27b-q3kxl` | `qwen35-27b` |
 | SLM | `qwen3.5-35b-a3b-q4kxl` | `qwen35-35b` |
@@ -141,7 +140,7 @@ Pipelines (`--pipeline`, default `asr-ocr-qwen27b`):
 
 | Kind | Names | Models |
 |---|---|---|
-| `asr-ocr-slm` | `asr-ocr-qwen9b`, `asr-ocr-qwen27b`, `asr-ocr-qwen35b`, `asr-ocr-gemma12b`, `asr-ocr-gemma26b` | `whisper-turbo` + `qwen3vl-4b` + the named SLM |
+| `asr-ocr-slm` | `asr-ocr-qwen9b`, `asr-ocr-qwen27b`, `asr-ocr-qwen35b`, `asr-ocr-gemma12b`, `asr-ocr-gemma26b` | `whisper-turbo` + `qwen35-2b` + the named SLM |
 | planned | ASR + SLM (no OCR); a single visual model | — |
 
 Behaviour:
@@ -159,7 +158,7 @@ Parse one reel (URL, shortcode, or cached reel):
 uv run python -m cli.recipe_parser "<reel-url>" --out result.json                 # default asr-ocr-qwen27b
 uv run python -m cli.recipe_parser Ddot2x-IGIO --pipeline asr-ocr-gemma26b       # faster SLM
 uv run python -m cli.recipe_parser <reel> --force-av                              # audio+OCR even after a caption hit
-uv run python -m cli.recipe_parser <reel> --ocr qwen3-vl-8b-q8-ocr --slm qwen3.5-35b-a3b-q4kxl  # per-role override
+uv run python -m cli.recipe_parser <reel> --ocr qwen3.5-2b-q8-ocr --slm qwen3.5-35b-a3b-q4kxl  # per-role override
 ```
 
 Benchmark:
@@ -194,9 +193,10 @@ sudo systemctl restart llama-swap     # after editing ~/Work/llama/config.yaml
 | Check | Result |
 |---|---|
 | Caption path, `Ddot2x-IGIO`, `asr-ocr-qwen27b` | complete Hot Chocolate, 8 ingredients; caption 40.4 s, load 3.6 s |
-| Remote OCR, `qwen3vl-4b`, `Dfkc1b-ofqG` | 28 deduped lines in 39.5 s (load 8.4 s); Ukrainian kept. Adds fillers like "There is no text visible in this video frame." |
+| Remote OCR, `qwen3vl-4b` (Qwen3-VL, since replaced), `Dfkc1b-ofqG` | 28 deduped lines in 39.5 s (load 8.4 s); Ukrainian kept. Adds fillers like "There is no text visible in this video frame." |
 | whisper-server direct (before llama-swap entry) | `DcqUwgqugH2` English 0.7 s, `Ddot2x-IGIO` Ukrainian 1.8 s (p=0.99), correct text |
-| Full av path through llama-swap, `DcqUwgqugH2 --force-av`, `asr-ocr-qwen27b` | ASR 0.7 s, OCR 15.9 s (12 lines), combine 25.2 s; loads 2.6 / 1.5 / 2.8 s. "Legume Tofu", 1 ingredient, 5 steps (thin; content issue, same as before) |
+| Full av path through llama-swap, `DcqUwgqugH2 --force-av`, `asr-ocr-qwen27b` with `qwen3vl-4b` OCR | ASR 0.7 s, OCR 15.9 s (12 lines), combine 25.2 s; loads 2.6 / 1.5 / 2.8 s. "Legume Tofu", 1 ingredient, 5 steps (thin; content issue, same as before) |
+| Same run with `qwen35-2b` OCR (Qwen3.5-2B Q8_0) | ASR 0.7 s, OCR 8.3 s (14 lines, vs 15.9 s with `qwen3vl-4b`), combine 25.1 s; same recipe. No "There is no text visible…" sentence, but still a `no text` filler |
 
 Outputs: `temp/recipes/remote-only-caption.json`, `temp/recipes/remote-only-av.json`.
 
