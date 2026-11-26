@@ -1,9 +1,11 @@
-"""Benchmark recipe-parsing pipelines (ASR + OCR + SLM combinations) on cooking reels.
+"""Benchmark recipe-parsing pipelines (`src.recipe_parser.pipelines`) on cooking reels.
+
+Every model runs on the GPU PC through llama-swap (`LLAMA_SWAP_URL`).
 
 Run with:
 
     uv run python -m cli.recipe_bench prepare [--file seeds/seed_urls_recipies.txt]
-    uv run python -m cli.recipe_bench download-models [--pipelines hf-qwen,mlx-gemma]
+    uv run python -m cli.recipe_bench check-models [--pipelines asr-ocr-qwen27b,asr-ocr-gemma26b]
     uv run python -m cli.recipe_bench run [--pipelines ...] [--limit N]
     uv run python -m cli.recipe_bench list
 
@@ -18,16 +20,11 @@ import aiohttp
 
 from src.link_scrapers.errors import ScraperStatusError
 from src.link_scrapers.scrapers.instagram_common import extract_shortcode
-from src.recipe_parser.bench import (
-    PIPELINES,
-    load_reel,
-    prepare_reel,
-    read_urls,
-    run_bench,
-    summarize,
-    write_reports,
-)
-from src.recipe_parser.factory import get_parser_model
+from src.recipe_parser.bench import run_bench
+from src.recipe_parser.pipelines import PIPELINES
+from src.recipe_parser.reels import load_reel, prepare_reel, read_urls
+from src.recipe_parser.reports import summarize, write_reports
+from src.recipe_parser.roles import build_model
 
 DEFAULT_URLS = Path(__file__).parents[1] / "seeds" / "seed_urls_recipies.txt"
 
@@ -61,10 +58,11 @@ async def _prepare(urls: list[str]) -> int:
     return 1 if failures else 0
 
 
-def _download(names: list[str]) -> int:
-    for model in sorted({m for n in names for m in PIPELINES[n].models()}):
-        path = get_parser_model(model).download()
-        print(f"ok {model.value} -> {path}")
+def _check(names: list[str]) -> int:
+    for model in sorted({m for n in names for m in PIPELINES[n].models.values()}):
+        built = build_model(model)
+        built.check()
+        print(f"ok {model.value} -> llama-swap {built.swap_id}")
     return 0
 
 
@@ -89,7 +87,7 @@ def _run(
     run_dir = write_reports(bench, names)
     for row in summarize(bench, names):
         print(
-            f"{row['pipeline']:<12} reels={row['reels']} caption={row['caption_path']} "
+            f"{row['pipeline']:<18} reels={row['reels']} caption={row['caption_path']} "
             f"av={row['av_path']} failed={row['final_failures']} json_errors={row['json_errors']} "
             f"(parse={row['parse_errors']}, validation={row['validation_errors']}) "
             f"reel_s mean={row['reel_s_mean']} max={row['reel_s_max']} load_s={row['load_s']}"
@@ -112,11 +110,11 @@ def main() -> int:
         type=Path,
         default=DEFAULT_URLS,
     )
-    download = sub.add_parser(
-        "download-models",
-        help="fetch weights so timings exclude downloads",
+    check = sub.add_parser(
+        "check-models",
+        help="verify llama-swap on the PC serves every model of the pipelines",
     )
-    download.add_argument("--pipelines")
+    check.add_argument("--pipelines")
     run = sub.add_parser("run", help="benchmark pipelines on prepared reels")
     run.add_argument("--pipelines")
     run.add_argument(
@@ -130,8 +128,8 @@ def main() -> int:
 
     if args.command == "prepare":
         return asyncio.run(_prepare(read_urls(args.file)))
-    if args.command == "download-models":
-        return _download(_pipelines(args.pipelines))
+    if args.command == "check-models":
+        return _check(_pipelines(args.pipelines))
     if args.command == "run":
         return _run(
             _pipelines(args.pipelines),
@@ -139,7 +137,8 @@ def main() -> int:
             args.limit,
         )
     for name, config in PIPELINES.items():
-        print(f"{name:<12} " + "  ".join(m.value for m in config.models()))
+        models = "  ".join(f"{role}={m.value}" for role, m in config.models.items())
+        print(f"{name:<18} {config.pipeline.kind:<12} {models}")
     return 0
 
 

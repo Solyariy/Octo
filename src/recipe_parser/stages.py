@@ -1,14 +1,13 @@
-"""Caption first, then audio + on-screen text, merged by one SLM run.
+"""Stage functions shared by every pipeline in `pipelines/`.
 
-Stage functions take already-built models so the benchmark can load one model at a time;
-`RecipePipeline` chains them for a single reel.
+Each takes an already-built role model so pipelines and the benchmark decide which model runs
+when. Media stages call `load()` first so a llama-swap model swap counts as load time.
 """
 
 import re
 from pathlib import Path
 from time import perf_counter
 
-from src.recipe_parser.backends.base import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.heuristics import caption_signal
 from src.recipe_parser.json_output import RecipeOutputError, parse_recipe
 from src.recipe_parser.prompts import (
@@ -17,9 +16,10 @@ from src.recipe_parser.prompts import (
     combine_messages,
     retry_messages,
 )
-from src.recipe_parser.schemas import Attempt, Evidence, ParseResult, SlmRun
+from src.recipe_parser.roles import FrameReader, TextGenerator, Transcriber
+from src.recipe_parser.schemas import Attempt, Evidence, SlmRun
 from src.utils.audio import SPEECH_SAMPLE_RATE, load_audio
-from src.utils.logs import Logger, LoggerMixin
+from src.utils.logs import Logger
 from src.utils.video import sample_keyframes
 
 MAX_JSON_ATTEMPTS = 3
@@ -32,6 +32,7 @@ _SPACE_RE = re.compile(r"\s+")
 
 def run_slm(generator: TextGenerator, messages: list[Message]) -> SlmRun:
     """Generate and validate, feeding each JSON error back for up to `MAX_JSON_ATTEMPTS`."""
+    generator.load()
     run = SlmRun()
     started = perf_counter()
     for _ in range(MAX_JSON_ATTEMPTS):
@@ -76,6 +77,7 @@ def parse_caption(generator: TextGenerator, caption: str | None) -> SlmRun | Non
 
 
 def transcribe_video(transcriber: Transcriber, video: Path) -> tuple[str, float]:
+    transcriber.load()
     started = perf_counter()
     text = transcriber.transcribe(
         load_audio(video, SPEECH_SAMPLE_RATE),
@@ -100,6 +102,7 @@ def dedupe_lines(blocks: list[str]) -> list[str]:
 
 
 def read_screen(reader: FrameReader, video: Path) -> tuple[list[str], float]:
+    reader.load()
     started = perf_counter()
     frames = sample_keyframes(
         video,
@@ -112,72 +115,3 @@ def read_screen(reader: FrameReader, video: Path) -> tuple[list[str], float]:
 
 def combine(generator: TextGenerator, evidence: Evidence) -> SlmRun:
     return run_slm(generator, combine_messages(evidence))
-
-
-class RecipePipeline(LoggerMixin):
-    """One reel end to end. Models are loaded lazily and kept; callers own `unload()`."""
-
-    def __init__(
-        self,
-        transcriber: Transcriber,
-        reader: FrameReader,
-        generator: TextGenerator,
-    ):
-        self.transcriber = transcriber
-        self.reader = reader
-        self.generator = generator
-
-    @property
-    def model_names(self) -> dict[str, str]:
-        return {
-            "asr": self.transcriber.info.value,
-            "ocr": self.reader.info.value,
-            "slm": self.generator.info.value,
-        }
-
-    def parse(
-        self,
-        video: Path,
-        caption: str | None,
-        *,
-        force_av: bool = False,
-    ) -> ParseResult:
-        evidence = Evidence(caption=caption or "")
-        stage_seconds: dict[str, float] = {}
-
-        caption_run = parse_caption(self.generator, caption)
-        if caption_run is not None:
-            stage_seconds["caption"] = caption_run.seconds
-            if caption_run.recipe is not None and caption_run.recipe.is_complete() and not force_av:
-                self.log_info("Recipe taken from caption", video=str(video))
-                return ParseResult(
-                    recipe=caption_run.recipe,
-                    path="caption",
-                    evidence=evidence,
-                    caption_run=caption_run,
-                    stage_seconds=stage_seconds,
-                    models=self.model_names,
-                )
-
-        evidence.transcript, stage_seconds["asr"] = transcribe_video(
-            self.transcriber,
-            video,
-        )
-        evidence.overlay_text, stage_seconds["ocr"] = read_screen(self.reader, video)
-        combine_run = combine(self.generator, evidence)
-        stage_seconds["combine"] = combine_run.seconds
-        caption_complete = caption_run is not None and caption_run.recipe is not None
-        caption_complete = caption_complete and caption_run.recipe.is_complete()
-        return ParseResult(
-            recipe=caption_run.recipe if caption_complete else combine_run.recipe,
-            path="caption" if caption_complete else "av",
-            evidence=evidence,
-            caption_run=caption_run,
-            combine_run=combine_run,
-            stage_seconds=stage_seconds,
-            models=self.model_names,
-        )
-
-    def unload(self) -> None:
-        for model in (self.transcriber, self.reader, self.generator):
-            model.unload()

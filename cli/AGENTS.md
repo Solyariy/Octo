@@ -18,8 +18,8 @@
 - `seeder.py` — reads `../seeds/seed_urls.txt` (or `--file`; one url per line, `#` comments) and inserts the urls as `PENDING` posts owned by `--email` (default `admin@octo.local`) via `PostgresManager.insert_posts_bulk`; existing urls are skipped, exits 1 when the user is missing (run `make admin`). Needs migrated tables
 - `qdrant_backfill.py` — copies `posts.created_at` into the Qdrant payload of every point of each `SUCCESS` post (`set_payload` filtered by `post_id`), after ensuring payload indexes; idempotent, `--dry-run` only lists. Needs Postgres and Qdrant up
 - `embedder_registry.py` — prints every `EmbeddersEnum` member's backend, dim and load kwargs
-- `recipe_bench.py` — recipe-parser benchmark over `src.recipe_parser.bench`: `prepare [--file]` scrapes + downloads reels to `temp/recipes/media/<shortcode>` (cached; reuses `temp/instagram/<shortcode>` downloads before scraping; aborts on `ScraperStatusError`), `download-models [--pipelines]` pre-fetches weights so timings exclude downloads, `run [--pipelines a,b] [--file] [--limit N]` prints a per-pipeline summary and writes `temp/recipes/runs/<UTC>/`, `list` prints `PIPELINES`
-- `recipe_parser.py` — parses one reel (url, shortcode, or local video with `--caption-file`) through `RecipePipeline` with `--pipeline` or per-role `--asr/--ocr/--slm` overrides, `--force-av` to run audio+OCR after a caption hit; prints the `ParseResult` JSON, exits 1 without a recipe
+- `recipe_bench.py` — recipe-parser benchmark over `src.recipe_parser.bench`: `prepare [--file]` scrapes + downloads reels to `temp/recipes/media/<shortcode>` (cached; reuses `temp/instagram/<shortcode>` downloads before scraping; aborts on `ScraperStatusError`), `check-models [--pipelines]` verifies the PC's llama-swap serves every model, `run [--pipelines a,b] [--file] [--limit N]` prints a per-pipeline summary and writes `temp/recipes/runs/<UTC>/`, `list` prints `PIPELINES` (name, kind, model per role). Every model runs on the GPU PC (`LLAMA_SWAP_URL`)
+- `recipe_parser.py` — parses one reel (url, shortcode, or local video with `--caption-file`) through a `src.recipe_parser.pipelines` pipeline (`--pipeline`, default `asr-ocr-qwen27b`) with per-role `--asr/--ocr/--slm` overrides (only roles the pipeline has), `--force-av` to run audio+OCR after a caption hit; prints the `ParseResult` JSON, exits 1 without a recipe
 
 ## Local Contracts
 
@@ -44,8 +44,9 @@
 - `uv run python -m cli.threads <post-url-or-shortcode> [--out raw.json] [--no-download]`
 - `uv run python -m cli.link_scraper <instagram-or-threads-url> [--out post.json]`
 - `uv run python -m cli.youtube <video-url-or-id> [--out raw.json] [--no-download]`
-- `uv run python -m cli.recipe_bench prepare` → `download-models` → `run [--pipelines ...]`
+- `uv run python -m cli.recipe_bench prepare` → `check-models` → `run [--pipelines ...]`
 - `uv run python -m cli.recipe_parser <reel-url | video.mp4> [--pipeline ...] [--force-av]`
+- `uv run python -m cli.recipe_parser <reel-url> --pipeline asr-ocr-qwen27b --out result.json` — all models on the PC's llama-swap (needs `LLAMA_SWAP_URL` reachable)
 - `make cli <instagram|instagram_graphql|threads|link|youtube> "<url>" [args="..."]` is the root `Makefile` shortcut for the five scraper scripts above (`instagram` → `cli.instagram_html`); a new scraper script needs a `CLI_MODULE_<platform>` line there
 
 ## Child DOX Index

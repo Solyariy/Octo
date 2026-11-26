@@ -77,7 +77,6 @@ OCR_PROMPT = (
     "labels, oven or appliance displays) exactly as written, one line per text block. "
     "If there is no text, reply with an empty line."
 )
-PADDLE_OCR_PROMPT = "OCR:"
 
 # Whisper language hints: speech is English or Ukrainian only.
 ASR_LANGUAGES = ("en", "uk")

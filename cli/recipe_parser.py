@@ -1,13 +1,15 @@
-"""Parse one cooking reel into a recipe JSON with `src.recipe_parser.pipeline.RecipePipeline`.
+"""Parse one cooking reel into a recipe JSON with a pipeline from `src.recipe_parser.pipelines`.
 
 Run with:
 
     uv run python -m cli.recipe_parser <reel-url | shortcode | video.mp4> \
-        [--caption-file caption.txt] [--pipeline hf-qwen] [--asr ... --ocr ... --slm ...] [--force-av]
-        [--out result.json]
+        [--caption-file caption.txt] [--pipeline asr-ocr-qwen27b] [--asr/--ocr/--slm <model>]
+        [--force-av] [--out result.json]
 
-A url/shortcode is prepared into `temp/recipes/media/<shortcode>` first (cached). Prints the
-full `ParseResult` JSON; exits 1 when no recipe could be produced.
+Every model runs on the GPU PC through llama-swap (`LLAMA_SWAP_URL`); this machine only scrapes,
+decodes audio/frames and sends requests. A url/shortcode is prepared into
+`temp/recipes/media/<shortcode>` first (cached). Prints the full `ParseResult` JSON; exits 1 when
+no recipe could be produced.
 """
 
 import argparse
@@ -16,10 +18,9 @@ from pathlib import Path
 
 import aiohttp
 
-from src.recipe_parser.bench import PIPELINES, Reel, prepare_reel
-from src.recipe_parser.factory import get_frame_reader, get_text_generator, get_transcriber
-from src.recipe_parser.models import ParserModelsEnum
-from src.recipe_parser.pipeline import RecipePipeline
+from src.recipe_parser.models import ParserModelsEnum, ParserRole, models_for
+from src.recipe_parser.pipelines import DEFAULT_PIPELINE, PIPELINES
+from src.recipe_parser.reels import Reel, prepare_reel
 
 
 async def _resolve(target: str) -> Reel:
@@ -47,15 +48,14 @@ def main() -> int:
     )
     parser.add_argument(
         "--pipeline",
-        default="hf-qwen",
+        default=DEFAULT_PIPELINE,
         choices=list(PIPELINES),
     )
-    choices = [m.value for m in ParserModelsEnum]
-    for role in ("asr", "ocr", "slm"):
+    for role in ParserRole:
         parser.add_argument(
             f"--{role}",
-            choices=choices,
-            help=f"Override the pipeline's {role} model",
+            choices=[m.value for m in models_for(role)],
+            help=f"Override the pipeline's {role} model (only if the pipeline has that role)",
         )
     parser.add_argument(
         "--out",
@@ -71,12 +71,15 @@ def main() -> int:
 
     reel = asyncio.run(_resolve(args.target))
     caption = args.caption_file.read_text() if args.caption_file else reel.caption
-    config = PIPELINES[args.pipeline]
-    pipeline = RecipePipeline(
-        get_transcriber(ParserModelsEnum(args.asr) if args.asr else config.asr),
-        get_frame_reader(ParserModelsEnum(args.ocr) if args.ocr else config.ocr),
-        get_text_generator(ParserModelsEnum(args.slm) if args.slm else config.slm),
-    )
+    overrides = {
+        role: ParserModelsEnum(getattr(args, role))
+        for role in ParserRole
+        if getattr(
+            args,
+            role,
+        )
+    }
+    pipeline = PIPELINES[args.pipeline].build(overrides)
     try:
         result = pipeline.parse(
             reel.video,
