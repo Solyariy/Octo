@@ -1,0 +1,32 @@
+$kind: http-request
+description: "Job state (pending | in_process | success | failed), `recipe`, `error` and the webhook outcome (`webhook_status`, `webhook_attempts`, `webhook_error`). Polling fallback for a lost webhook. Unknown id → 404."
+url: "{{base_url}}/api/recipes/parse/{{job_id}}"
+method: GET
+auth:
+  type: apikey
+  credentials:
+    - key: key
+      value: X-API-Key
+    - key: value
+      value: "{{recipe_api_key}}"
+    - key: in
+      value: header
+scripts:
+  - type: beforeRequest
+    code: |-
+      if (!pm.variables.get('job_id')) {
+          console.warn('job_id is empty; run Parse reel first');
+          pm.execution.skipRequest();
+      }
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test('id matches', () => pm.expect(body.id).to.eql(pm.variables.get('job_id')));
+      pm.test('has job fields', () => {
+          pm.expect(body).to.include.keys('status', 'recipe', 'error', 'webhook_status', 'webhook_attempts');
+          pm.expect(body.status).to.be.oneOf(['pending', 'in_process', 'success', 'failed']);
+      });
+    language: text/javascript
+order: 3000

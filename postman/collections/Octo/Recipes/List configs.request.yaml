@@ -1,0 +1,24 @@
+$kind: http-request
+description: "Named pipelines from `pipeline-configs.yaml`. Any `name` or keyword is a valid `config` for Parse reel."
+url: "{{base_url}}/api/recipes/configs"
+method: GET
+auth:
+  type: apikey
+  credentials:
+    - key: key
+      value: X-API-Key
+    - key: value
+      value: "{{recipe_api_key}}"
+    - key: in
+      value: header
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200 OK', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test('lists configs', () => {
+          pm.expect(body).to.be.an('array').that.is.not.empty;
+          body.forEach((c) => pm.expect(c).to.include.keys('name', 'keywords', 'kind', 'components'));
+      });
+    language: text/javascript
+order: 1000

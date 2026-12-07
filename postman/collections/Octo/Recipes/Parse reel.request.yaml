@@ -1,0 +1,40 @@
+$kind: http-request
+description: "Queues a parse of one Instagram reel. 202 with `job_id`; the `RecipeWebhookPayload` is POSTed to `callback_url` when the job ends. A reel parsed before with the same config and `force_av` is reused unless `force`. Non-Instagram url, unknown config or bad callback_url → 422. Stores `job_id`."
+url: "{{base_url}}/api/recipes/parse"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "url": "https://www.instagram.com/reel/DcqUwgqugH2/",
+      "callback_url": "{{callback_url}}",
+      "config": "base",
+      "force_av": false,
+      "force": false,
+      "external_id": "postman"
+    }
+auth:
+  type: apikey
+  credentials:
+    - key: key
+      value: X-API-Key
+    - key: value
+      value: "{{recipe_api_key}}"
+    - key: in
+      value: header
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('202 Accepted', () => pm.response.to.have.status(202));
+      const body = pm.response.json();
+      pm.test('returns a pending job', () => {
+          pm.expect(body.job_id).to.be.a('string');
+          pm.expect(body.status).to.eql('pending');
+          pm.expect(body.config).to.be.a('string');
+      });
+      if (body.job_id) { pm.environment.set('job_id', body.job_id); }
+      if (body.log_id) { pm.environment.set('log_id', body.log_id); }
+    language: text/javascript
+order: 2000

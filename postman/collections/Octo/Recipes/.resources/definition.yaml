@@ -1,0 +1,3 @@
+$kind: collection
+description: "Service-to-service recipe parsing (`/api/recipes`). Auth is `X-API-Key: {{recipe_api_key}}` (must match `RECIPE_API_KEY` in the server `.env`), not the user JWT. Results arrive as a webhook on `callback_url`; run `make webhook-sink` locally to see them."
+order: 5000
