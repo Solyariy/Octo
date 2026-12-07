@@ -9,7 +9,7 @@
 - `logs.py` — structlog configuration, `main_logger`, `Logger` static facade, `LoggerMixin`
 - `order.py` — `get_model_path`, UTC/Kyiv clocks, `get_uuid_str`, `get_log_id`
 - `annotations.py` — `StrUUID`, `LocalFilePath`, `Timestamp` pydantic-annotated `NewType`s
-- `basic.py` — `download_file` and `download_and_save_file`, aiohttp downloads that stream to disk with aiofiles
+- `basic.py` — `download_file` and `download_and_save_file`, aiohttp downloads that stream to disk with aiofiles; `describe_error`, the `Type: message` failure text (unwraps tenacity `RetryError`) stored by `OmniPipeline` and the recipe worker
 - `models.py` — `pick_device`, the torch device/dtype choice shared by every model backend
 - `video.py` — `sample_frames` (PyAV frame sampling), `sample_keyframes` (fps sampling as PIL images, near-duplicate frames dropped by 64x64 grayscale diff, capped at `max_frames`) and `video_duration` (stream length in seconds) for video models
 - `audio.py` — `load_audio`, PyAV decode of the first audio stream to mono float32 at 16 kHz (`SPEECH_SAMPLE_RATE`); empty array when there is no audio stream

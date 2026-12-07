@@ -21,6 +21,14 @@ class MainSettings(BaseSettings):
     RECIPES_TEMP_DIR_PATH: Path = TEMP_DIR_PATH / "recipes"
     # llama-swap on the GPU PC: serves every recipe-parser model (ASR, OCR, SLM) over the LAN
     LLAMA_SWAP_URL: str = "http://192.168.31.49:8080"
+    # Recipe API (`/api/recipes`): `X-API-Key` for callers; unset disables the routes (503).
+    RECIPE_API_KEY: SecretStr | None = None
+    # HMAC-SHA256 key for the `X-Octo-Signature` webhook header; unset sends unsigned webhooks.
+    RECIPE_WEBHOOK_SECRET: SecretStr | None = None
+    RECIPE_WEBHOOK_TIMEOUT_S: int = 10
+    RECIPE_WEBHOOK_ATTEMPTS: int = 5
+    # Idle worker re-checks Postgres this often; new jobs wake it immediately.
+    RECIPE_WORKER_POLL_S: int = 30
 
     HF_AUTH_TOKEN: SecretStr
 

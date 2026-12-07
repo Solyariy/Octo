@@ -4,8 +4,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from src.db.postgres.schemas import Post
-from src.enums import Modality, Platform
+from src.enums import Modality, Platform, ProcessingStatus
 from src.link_scrapers.schemas import ScrapedPost
+from src.recipe_parser.schemas import ParsePath, Recipe
 from src.utils.annotations import StrUUID
 
 
@@ -51,3 +52,35 @@ class ProcessingAccepted(BaseModel):
     log_id: StrUUID
     task_id: StrUUID | None = None
     post_ids: list[StrUUID]
+
+
+class RecipeParseAccepted(BaseModel):
+    """`POST /api/recipes/parse` response; the result arrives later on the job's `callback_url`."""
+
+    job_id: StrUUID
+    status: ProcessingStatus
+    config: str
+    log_id: StrUUID
+
+
+class RecipeWebhookPayload(BaseModel):
+    """JSON body POSTed to a recipe job's `callback_url` once the job ends.
+
+    `status` is `success` (with `recipe`) or `failed` (with `error`). `parse_seconds` sums the
+    pipeline's stage times (model swap time excluded); a `reused` job carries the original job's
+    recipe, models and times.
+    """
+
+    job_id: StrUUID
+    external_id: str | None
+    url: str
+    shortcode: str
+    config: str
+    status: ProcessingStatus
+    recipe: Recipe | None
+    error: str | None
+    path: ParsePath | None
+    reused: bool
+    models: dict[str, str]
+    stage_seconds: dict[str, float]
+    parse_seconds: float

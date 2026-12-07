@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from time import perf_counter
 
+from src.recipe_parser import llama_swap
 from src.recipe_parser.heuristics import caption_signal
 from src.recipe_parser.json_output import RecipeOutputError, parse_recipe
 from src.recipe_parser.prompts import (
@@ -15,6 +16,7 @@ from src.recipe_parser.prompts import (
     caption_messages,
     combine_messages,
     retry_messages,
+    single_pass_messages,
 )
 from src.recipe_parser.roles import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.schemas import Attempt, Evidence, SlmRun
@@ -26,6 +28,10 @@ MAX_JSON_ATTEMPTS = 3
 SLM_MAX_NEW_TOKENS = 2048
 KEYFRAME_FPS = 1.0
 MAX_KEYFRAMES = 60
+# single-pass: frames share one context with the audio, so fewer than OCR's one-request-per-frame
+SINGLE_PASS_MAX_FRAMES = 24
+AUDIO_CLIP_SECONDS = 30  # Gemma 4 audio limit per clip
+MIN_CLIP_SECONDS = 0.5
 
 _SPACE_RE = re.compile(r"\s+")
 
@@ -115,3 +121,46 @@ def read_screen(reader: FrameReader, video: Path) -> tuple[list[str], float]:
 
 def combine(generator: TextGenerator, evidence: Evidence) -> SlmRun:
     return run_slm(generator, combine_messages(evidence))
+
+
+def media_parts(video: Path) -> tuple[list[dict], list[dict], float]:
+    """Keyframes as `image_url` parts and ≤`AUDIO_CLIP_SECONDS` WAV clips as `input_audio` parts."""
+    started = perf_counter()
+    frames = sample_keyframes(
+        video,
+        fps=KEYFRAME_FPS,
+        max_frames=SINGLE_PASS_MAX_FRAMES,
+    )
+    images = [llama_swap.image_part(frame) for frame in frames]
+    audio = load_audio(video, SPEECH_SAMPLE_RATE)
+    step = AUDIO_CLIP_SECONDS * SPEECH_SAMPLE_RATE
+    clips = [
+        audio[start : start + step]
+        for start in range(
+            0,
+            audio.size,
+            step,
+        )
+    ]
+    audios = [
+        llama_swap.audio_part(llama_swap.wav_bytes(clip, SPEECH_SAMPLE_RATE))
+        for clip in clips
+        if clip.size >= MIN_CLIP_SECONDS * SPEECH_SAMPLE_RATE
+    ]
+    return images, audios, perf_counter() - started
+
+
+def single_pass(
+    generator: TextGenerator,
+    evidence: Evidence,
+    images: list[dict],
+    audios: list[dict],
+) -> SlmRun:
+    return run_slm(
+        generator,
+        single_pass_messages(
+            evidence.caption,
+            images,
+            audios,
+        ),
+    )

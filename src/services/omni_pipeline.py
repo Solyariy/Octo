@@ -9,7 +9,6 @@ from uuid import UUID
 
 import aiofiles.tempfile
 import aiohttp
-from tenacity import RetryError
 
 from src.db.postgres.manager import PostgresManager
 from src.db.postgres.schemas import Post, UserInfo
@@ -23,7 +22,7 @@ from src.enums import Modality
 from src.link_scrapers.manager import LinkScraper
 from src.services.schemas import EmbeddingItem, PipelineStage, PostJob
 from src.settings import main_settings
-from src.utils.basic import download_and_save_file
+from src.utils.basic import describe_error, download_and_save_file
 from src.utils.logs import LoggerMixin
 
 _KNOWN_SUFFIXES = {
@@ -36,16 +35,6 @@ def _media_suffix(url: str, modality: Modality) -> str:
     known, default = _KNOWN_SUFFIXES[modality]
     suffix = Path(urlparse(url).path).suffix.lower()
     return suffix if suffix in known else default
-
-
-def _describe(error: BaseException | str) -> str:
-    """`Type: message` for storing as a post's failure reason in `task_posts.error`."""
-    if isinstance(error, str):
-        return error
-    # Tenacity wraps the real cause; `RetryError[<Future ...>]` says nothing about it.
-    if isinstance(error, RetryError) and (cause := error.last_attempt.exception()) is not None:
-        return f"{_describe(cause)} (after {error.last_attempt.attempt_number} attempts)"
-    return f"{type(error).__name__}: {error}"
 
 
 class OmniPipeline(LoggerMixin):
@@ -392,7 +381,7 @@ class OmniPipeline(LoggerMixin):
         **context,
     ) -> None:
         job.failed_stage = stage
-        job.error = _describe(error)
+        job.error = describe_error(error)
         self.log_warning(
             "Post failed",
             post_id=str(job.post.id),

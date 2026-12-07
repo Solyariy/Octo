@@ -2,11 +2,12 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import ForeignKey, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.postgres.init_db import Base
-from src.enums import Platform, ProcessingStatus
+from src.enums import Platform, ProcessingStatus, WebhookStatus
 
 
 class UserPostgres(Base):
@@ -99,3 +100,41 @@ class ScraperStatusPostgres(Base):
     # FAILED only when the platform refused us (`ScraperStatusError`); post-level errors are SUCCESS.
     last_request_status: Mapped[ProcessingStatus]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RecipeParsePostgres(Base):
+    """One `POST /api/recipes/parse` job: reel url → `Recipe`, delivered to `callback_url`."""
+
+    __tablename__ = "recipe_parses"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    url: Mapped[str]
+    shortcode: Mapped[str] = mapped_column(index=True)
+    # The resolved `pipeline-configs.yaml` name (never a keyword), so reuse matches exactly.
+    config: Mapped[str]
+    force_av: Mapped[bool] = mapped_column(default=False)
+    force: Mapped[bool] = mapped_column(default=False)
+    callback_url: Mapped[str]
+    external_id: Mapped[str | None]
+    status: Mapped[ProcessingStatus] = mapped_column(
+        default=ProcessingStatus.PENDING,
+        index=True,
+    )
+    # Full `ParseResult` (evidence, attempts, timings); `recipe` is its `Recipe` for quick reads.
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    recipe: Mapped[dict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    # Set when the result was copied from an earlier successful job instead of parsed.
+    reused_from: Mapped[uuid.UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    webhook_status: Mapped[WebhookStatus] = mapped_column(default=WebhookStatus.PENDING)
+    webhook_attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    webhook_error: Mapped[str | None] = mapped_column(Text)
+    # The submitting request's `log_id`.
+    request_id: Mapped[str] = mapped_column(index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]

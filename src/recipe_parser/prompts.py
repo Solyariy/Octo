@@ -2,7 +2,8 @@ import re
 
 from src.recipe_parser.schemas import Evidence, Recipe
 
-Message = dict[str, str]
+# `content` is a string, or OpenAI content parts (text / image_url / input_audio) for omni models
+Message = dict[str, str | list[dict]]
 
 # The shape, not a JSON Schema: small models echo a pasted schema (`$defs`, `properties`) or
 # wrap the answer under its title (`{"Recipe": {...}}`). Keep in sync with `schemas.Recipe`.
@@ -69,6 +70,14 @@ SPEECH TRANSCRIPT:
 ON-SCREEN TEXT:
 {overlay}"""
 
+SINGLE_PASS_TEMPLATE = """Extract the recipe from this Instagram cooking reel. You get its
+description, keyframes in time order (read any on-screen text: ingredient lists, quantities,
+temperatures, times) and its speech as consecutive audio clips (English or Ukrainian). The sources
+may overlap; merge them into one recipe.
+
+DESCRIPTION:
+{caption}"""
+
 RETRY_TEMPLATE = """Your previous answer was rejected: {error}
 Reply again with only the corrected JSON object."""
 
@@ -99,6 +108,22 @@ def combine_messages(evidence: Evidence) -> list[Message]:
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},
+    ]
+
+
+def single_pass_messages(
+    caption: str,
+    image_parts: list[dict],
+    audio_parts: list[dict],
+) -> list[Message]:
+    """Text first, then frames, then audio: Gemma 4 wants audio after the text."""
+    text = SINGLE_PASS_TEMPLATE.format(caption=caption.strip() or "(none)")
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [{"type": "text", "text": text}, *image_parts, *audio_parts],
+        },
     ]
 
 

@@ -9,9 +9,11 @@ from src.api.auth.router import auth_router
 from src.api.middleware import trace_requests
 from src.api.router import main_router
 from src.db.postgres.init_db import postgres_lifespan
+from src.db.postgres.manager import PostgresManager
 from src.db.qdrant.init_db import init_qdrant_collections, qdrant_client_lifespan
 from src.embedders.factory import get_embedding_manager
 from src.services.omni_pipeline import OmniPipeline
+from src.services.recipe_jobs import RecipeParseWorker
 from src.utils.logs import Logger
 
 
@@ -35,11 +37,17 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(embedder.load_model)
         Logger.info("Embedder loaded", embedder=OmniPipeline.EMBEDDER.value)
 
+        # Runs recipe jobs one at a time; cancelled first on shutdown (stack unwinds in reverse).
+        recipe_worker = await stack.enter_async_context(
+            RecipeParseWorker(PostgresManager(session_factory), aiohttp_client).running(),
+        )
+
         app.state.postgres_engine = engine
         app.state.postgres_sessionmaker = session_factory
         app.state.qdrant_client = qdrant_client
         app.state.aiohttp_client = aiohttp_client
         app.state.embedder = embedder
+        app.state.recipe_worker = recipe_worker
 
         yield
 

@@ -15,6 +15,7 @@ from src.api.dependencies import (
     PostgresManagerDep,
     QdrantManagerDep,
 )
+from src.api.recipes import recipes_router
 from src.api.responses import SearchHit, SearchPage
 from src.api.schemas import InputPost
 from src.api.tasks import tasks_router
@@ -30,6 +31,7 @@ from src.utils.order import get_log_id
 
 main_router = APIRouter()
 main_router.include_router(tasks_router)
+main_router.include_router(recipes_router)
 
 # Qdrant groups have no offset, so each page re-ranks everything before it; cap the depth.
 SEARCH_MAX_DEPTH = 1000

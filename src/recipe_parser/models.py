@@ -15,11 +15,14 @@ class ParserModelSpec:
     """`swap_id` is the llama-swap model ID on the PC; `repo` records where its weights come from.
 
     Quant, context size, mmproj and `--n-cpu-moe` live in the PC's `~/Work/llama/config.yaml`.
+    `omni` marks an SLM that takes images and audio in one chat request (its llama-swap entry
+    has `--mmproj`); only those can run the `single-pass` pipeline.
     """
 
     role: ParserRole
     swap_id: str
     repo: str
+    omni: bool = False
 
 
 class ParserModelsEnum(StrEnum):
@@ -70,6 +73,7 @@ PARSER_MODEL_CONFIG: dict[ParserModelsEnum, ParserModelSpec] = {
         ParserRole.SLM,
         "gemma4-12b",
         "google/gemma-4-12B-it-qat-q4_0-gguf",
+        omni=True,
     ),
     ParserModelsEnum.GEMMA4_26B_A4B: ParserModelSpec(
         ParserRole.SLM,

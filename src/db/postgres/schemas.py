@@ -1,9 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from src.enums import Platform, ProcessingStatus
+from src.enums import Platform, ProcessingStatus, WebhookStatus
+from src.recipe_parser.schemas import ParseResult, Recipe
 
 
 class UserInfo(BaseModel):
@@ -74,3 +75,30 @@ class ScraperStatus(BaseModel):
     platform: Platform
     last_request_status: ProcessingStatus
     updated_at: datetime
+
+
+class RecipeParseJob(BaseModel):
+    """A `recipe_parses` row. `result` (the full `ParseResult`) is internal: never serialized."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    url: str
+    shortcode: str
+    config: str
+    force_av: bool
+    force: bool
+    callback_url: str
+    external_id: str | None
+    status: ProcessingStatus
+    recipe: Recipe | None
+    error: str | None
+    reused_from: UUID | None
+    webhook_status: WebhookStatus
+    webhook_attempts: int
+    webhook_error: str | None
+    request_id: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    result: ParseResult | None = Field(default=None, exclude=True)

@@ -12,6 +12,13 @@ values:
     value: ''
   - key: task_id
     value: ''
+  - key: job_id
+    value: ''
+  - key: callback_url
+    value: 'http://localhost:9000/octo-webhook'
+  - key: recipe_api_key
+    value: ''
+    type: secret
   - key: access_token
     value: ''
   - key: access_token_expires_at

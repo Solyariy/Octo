@@ -25,3 +25,9 @@ class Modality(StrEnum):
     TEXT = "text"
     IMAGE = "image"
     VIDEO = "video"
+
+
+class WebhookStatus(StrEnum):
+    PENDING = "pending"
+    DELIVERED = "delivered"
+    FAILED = "failed"

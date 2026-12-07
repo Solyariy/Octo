@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.api.schemas import InputPost
 from src.db.postgres.models import (
     PostPostgres,
+    RecipeParsePostgres,
     ScraperStatusPostgres,
     TaskPostgres,
     TaskPostPostgres,
@@ -17,13 +18,15 @@ from src.db.postgres.models import (
 from src.db.postgres.schemas import (
     Post,
     PostIdUrl,
+    RecipeParseJob,
     ScraperStatus,
     Task,
     TaskDetail,
     TaskPost,
     UserInfo,
 )
-from src.enums import Platform, ProcessingStatus
+from src.enums import Platform, ProcessingStatus, WebhookStatus
+from src.recipe_parser.schemas import ParseResult
 from src.utils.annotations import StrUUID
 from src.utils.logs import LoggerMixin
 
@@ -437,3 +440,157 @@ class PostgresManager(LoggerMixin):
         )
         res = await self.__exec(stmt, commit=True)
         return ScraperStatus.model_validate(res.scalar_one())
+
+    # --- recipe_parses: jobs behind `POST /api/recipes/parse`, run by `RecipeParseWorker` ---
+
+    async def insert_recipe_parse(
+        self,
+        *,
+        url: str,
+        shortcode: str,
+        config: str,
+        callback_url: str,
+        external_id: str | None,
+        force_av: bool,
+        force: bool,
+        request_id: str,
+    ) -> RecipeParseJob:
+        stmt = (
+            insert(RecipeParsePostgres)
+            .values(
+                url=url,
+                shortcode=shortcode,
+                config=config,
+                callback_url=callback_url,
+                external_id=external_id,
+                force_av=force_av,
+                force=force,
+                status=ProcessingStatus.PENDING,
+                webhook_status=WebhookStatus.PENDING,
+                request_id=request_id,
+            )
+            .returning(RecipeParsePostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return RecipeParseJob.model_validate(res.scalar_one())
+
+    async def claim_next_recipe_parse(self) -> RecipeParseJob | None:
+        """Oldest `PENDING` job → `IN_PROCESS` in one `UPDATE ... RETURNING` (SKIP LOCKED)."""
+        oldest = (
+            select(RecipeParsePostgres.id)
+            .where(RecipeParsePostgres.status == ProcessingStatus.PENDING)
+            .order_by(RecipeParsePostgres.created_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+            .scalar_subquery()
+        )
+        stmt = (
+            update(RecipeParsePostgres)
+            .where(RecipeParsePostgres.id == oldest)
+            .values(status=ProcessingStatus.IN_PROCESS, started_at=func.now())
+            .returning(RecipeParsePostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        row = res.scalar_one_or_none()
+        return RecipeParseJob.model_validate(row) if row else None
+
+    async def finish_recipe_parse(
+        self,
+        job_id: StrUUID,
+        *,
+        status: ProcessingStatus,
+        result: ParseResult | None = None,
+        error: str | None = None,
+        reused_from: StrUUID | None = None,
+    ) -> RecipeParseJob:
+        recipe = result.recipe if result else None
+        stmt = (
+            update(RecipeParsePostgres)
+            .where(RecipeParsePostgres.id == job_id)
+            .values(
+                status=status,
+                result=result.model_dump(mode="json") if result else None,
+                recipe=recipe.model_dump(mode="json") if recipe else None,
+                error=error,
+                reused_from=reused_from,
+                finished_at=func.now(),
+            )
+            .returning(RecipeParsePostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return RecipeParseJob.model_validate(res.scalar_one())
+
+    async def set_recipe_webhook_outcome(
+        self,
+        job_id: StrUUID,
+        *,
+        status: WebhookStatus,
+        attempts: int,
+        error: str | None,
+    ) -> None:
+        stmt = (
+            update(RecipeParsePostgres)
+            .where(RecipeParsePostgres.id == job_id)
+            .values(
+                webhook_status=status,
+                webhook_attempts=RecipeParsePostgres.webhook_attempts + attempts,
+                webhook_error=error,
+            )
+        )
+        await self.__exec(stmt, commit=True)
+
+    async def get_recipe_parse(self, job_id: StrUUID) -> RecipeParseJob | None:
+        stmt = select(RecipeParsePostgres).where(RecipeParsePostgres.id == job_id)
+        res = await self.__exec(stmt, commit=False)
+        row = res.scalar_one_or_none()
+        return RecipeParseJob.model_validate(row) if row else None
+
+    async def find_reusable_recipe_parse(
+        self,
+        *,
+        shortcode: str,
+        config: str,
+        force_av: bool,
+    ) -> RecipeParseJob | None:
+        """Latest successful parse of the same reel with the same config and `force_av`."""
+        stmt = (
+            select(RecipeParsePostgres)
+            .where(
+                RecipeParsePostgres.shortcode == shortcode,
+                RecipeParsePostgres.config == config,
+                RecipeParsePostgres.force_av == force_av,
+                RecipeParsePostgres.status == ProcessingStatus.SUCCESS,
+                RecipeParsePostgres.result.is_not(None),
+            )
+            .order_by(RecipeParsePostgres.finished_at.desc())
+            .limit(1)
+        )
+        res = await self.__exec(stmt, commit=False)
+        row = res.scalar_one_or_none()
+        return RecipeParseJob.model_validate(row) if row else None
+
+    async def requeue_stale_recipe_parses(self) -> int:
+        """`IN_PROCESS` → `PENDING`: only a crashed or stopped worker leaves a job there."""
+        stmt = (
+            update(RecipeParsePostgres)
+            .where(RecipeParsePostgres.status == ProcessingStatus.IN_PROCESS)
+            .values(status=ProcessingStatus.PENDING, started_at=None)
+            .returning(RecipeParsePostgres.id)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return len(res.all())
+
+    async def list_undelivered_recipe_parses(self) -> list[RecipeParseJob]:
+        """Finished jobs whose webhook was never attempted to the end (`webhook_status=pending`)."""
+        stmt = (
+            select(RecipeParsePostgres)
+            .where(
+                RecipeParsePostgres.status.in_(
+                    [ProcessingStatus.SUCCESS, ProcessingStatus.FAILED],
+                ),
+                RecipeParsePostgres.webhook_status == WebhookStatus.PENDING,
+            )
+            .order_by(RecipeParsePostgres.finished_at)
+        )
+        res = await self.__exec(stmt, commit=False)
+        return [RecipeParseJob.model_validate(r) for r in res.scalars()]

@@ -1,12 +1,12 @@
 # Current State: Recipe Parser and GPU PC
 
-*Updated: 2026-11-26. Module contracts live in `src/recipe_parser/AGENTS.md`, CLI usage in `cli/AGENTS.md`, and PC commands in the global `ssh-pc` skill.*
+*Updated: 2026-12-03. Module contracts live in `src/recipe_parser/AGENTS.md`, CLI usage in `cli/AGENTS.md`, and PC commands in the global `ssh-pc` skill.*
 
 ## 1. Status
 
 | Area | State |
 |---|---|
-| Recipe parser | Remote only: every model (Whisper ASR, Qwen3.5-2B OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `src/recipe_parser/pipelines/` (`asr-ocr-*` today; ASR + SLM and single-visual-model pipelines planned). CLI only, not wired into the API or `OmniPipeline` |
+| Recipe parser | Remote only: every model (Whisper ASR, Qwen3.5-2B OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `src/recipe_parser/pipelines/` (`asr-ocr-*`, plus `single-pass` on the omni `gemma4-12b` via `make run name=single`, not yet run; ASR + SLM pipeline planned). Runs from the CLI and over HTTP: `/api/recipes` queues jobs that a single worker parses and delivers by webhook to the caller (the DRF recipe app); contract in `recipe-api.md`. Not used by `OmniPipeline` |
 | Benchmark results | Stored on the Mac in `temp/recipes/runs/`. Valid runs: `20261116T210634Z`, `20261116T220913Z` (old local-backend pipelines, removed since). Ignore `20261116T202411Z` (validation bug, mostly empty recipes). No benchmark run of the remote-only `asr-ocr-*` pipelines yet |
 | GPU PC | Serves every parser model through llama-swap at `http://192.168.31.49:8080` (LAN). **Octo is not installed there** |
 | Recipe model choice | Recommended below, not yet wired into a production path |
@@ -22,7 +22,7 @@
 | llama-swap ID | Model | VRAM in use |
 |---|---|---|
 | `gemma3-4b` | Gemma 3 4B IT, Q4_K_M, vision | 4.7 GB |
-| `gemma4-12b` | Gemma 4 12B IT QAT, Q4_0 | 8.9 GB |
+| `gemma4-12b` | Gemma 4 12B IT QAT, Q4_0 + mmproj (images + audio), ctx 32768 (mmproj added 2026-11-27, not yet load-tested) | 8.9 GB (text-only, before mmproj) |
 | `gemma4-26b` | Gemma 4 26B A4B IT QAT, Q4_0 | 15.6 GB |
 | `qwen35-9b` (alias `gpt-4o-mini`) | Qwen3.5 9B, Q8_0 | 9.3 GB |
 | `qwen35-27b` | Qwen3.5 27B, UD-Q3_K_XL | 15.3 GB |
@@ -68,7 +68,8 @@ Per-model ASR, OCR and SLM results, recommendations and limits are in `docs/mode
 - [ ] Clean up OCR output: drop fillers such as "There is no text visible in this video frame.", `none`, `N/A`.
 - [ ] Build the planned pipelines in `src/recipe_parser/pipelines/`: ASR + SLM (no OCR), and a single visual model (Qwen3.5 on keyframes + caption; Qwen3-VL-8B as the comparison).
 - [ ] Tune `GATE_THRESHOLD`, `KEYFRAME_FPS`, `MAX_KEYFRAMES` and the keyframe difference threshold from results.
-- [ ] Wire the chosen pipeline into the API or `OmniPipeline`.
+- [x] Expose the pipelines over the API (`/api/recipes`, webhook delivery; 2026-12-03). Not yet run end to end against Postgres and the PC.
+- [ ] Implement the webhook receiver in the DRF app (`recipe-api.md` has a snippet).
 - [ ] Optional: try Qwen3.5-27B IQ4_XS, and a lower `--n-cpu-moe` for the 35B-A3B.
 - [ ] Reserve `192.168.31.49` for the PC in the router's DHCP settings (`LLAMA_SWAP_URL` and `~/.ssh/config` depend on it; its mDNS name resolves only to IPv6 link-local).
 - [ ] Optional PC setup: add an SSH key passphrase and disable SSH password login.

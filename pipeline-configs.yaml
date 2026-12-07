@@ -7,3 +7,10 @@ configs:
       asr: "whisper-large-v3-turbo"
       ocr: "qwen3.5-2b-q8-ocr"
       slm: "qwen3.5-27b-q3kxl"
+
+  gemma12-single:
+    keywords: "single,gemma12"
+    pipeline: "single-pass"
+    components:
+      # omni SLM: caption + keyframes + 30 s audio clips in one request
+      slm: "gemma-4-12b-qat-q4"

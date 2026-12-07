@@ -1,7 +1,8 @@
 """Parsing-pipeline registry. Every model runs on the GPU PC through llama-swap.
 
-Names are `<kind prefix>-<slm>`: `asr-ocr-*` is `AsrOcrSlmPipeline`. Planned kinds get their own
-module and prefix (an ASR + SLM pipeline with no OCR, a single visual-model pipeline).
+Names are `<kind prefix>-<slm>`: `asr-ocr-*` is `AsrOcrSlmPipeline`. `SinglePassPipeline`
+(`single-pass`) runs only from `pipeline-configs.yaml` (`make run`): the benchmark cannot run it
+yet, so it is not registered here.
 """
 
 from src.recipe_parser.models import ParserModelsEnum as M

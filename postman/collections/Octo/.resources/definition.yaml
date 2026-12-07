@@ -7,7 +7,8 @@ scripts:
     code: |-
       // Ensure a valid bearer token before every authenticated request.
       const auth = pm.request.auth;
-      const needsToken = !(auth && auth.type === 'noauth');
+      // noauth and apikey requests (Recipes uses X-API-Key) never need a user token.
+      const needsToken = !(auth && (auth.type === 'noauth' || auth.type === 'apikey'));
 
       if (needsToken) {
           const token = pm.environment.get('access_token');

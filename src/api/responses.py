@@ -21,3 +21,12 @@ SearchPage = CustomizedPage[
 ]
 
 TaskPage = CustomizedPage[Page[Task], UseName("TaskPage")]
+
+
+class PipelineConfigInfo(BaseModel):
+    """One named config from `pipeline-configs.yaml`, usable as `config` in a parse request."""
+
+    name: str
+    keywords: list[str]
+    kind: str
+    components: dict[str, str]

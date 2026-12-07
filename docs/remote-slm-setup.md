@@ -35,7 +35,7 @@ Files on the PC, in `~/Work/llama/`:
 | `llama-swap.service` | systemd unit source (copied to `/etc/systemd/system/`) |
 | `install-service.sh` | one-shot installer, run with sudo |
 
-Models the parser uses (llama-swap IDs): `whisper-turbo` (ASR), `qwen35-2b` (OCR), `qwen35-9b`, `qwen35-27b`, `qwen35-35b`, `gemma4-12b`, `gemma4-26b` (SLM).
+Models the parser uses (llama-swap IDs): `whisper-turbo` (ASR), `qwen35-2b` (OCR), `qwen35-9b`, `qwen35-27b`, `qwen35-35b`, `gemma4-12b`, `gemma4-26b` (SLM). `gemma4-12b` also has `--mmproj` (images + audio) and ctx 32768 for the `single-pass` pipeline.
 
 ### 2.1 llama-swap service
 
@@ -133,7 +133,7 @@ Models (`--asr/--ocr/--slm` values) → llama-swap IDs:
 | SLM | `qwen3.5-9b-q8` | `qwen35-9b` |
 | SLM | `qwen3.5-27b-q3kxl` | `qwen35-27b` |
 | SLM | `qwen3.5-35b-a3b-q4kxl` | `qwen35-35b` |
-| SLM | `gemma-4-12b-qat-q4` | `gemma4-12b` |
+| SLM (omni) | `gemma-4-12b-qat-q4` | `gemma4-12b` |
 | SLM | `gemma-4-26b-a4b-qat-q4` | `gemma4-26b` |
 
 Pipelines (`--pipeline`, default `asr-ocr-qwen27b`):
@@ -141,7 +141,8 @@ Pipelines (`--pipeline`, default `asr-ocr-qwen27b`):
 | Kind | Names | Models |
 |---|---|---|
 | `asr-ocr-slm` | `asr-ocr-qwen9b`, `asr-ocr-qwen27b`, `asr-ocr-qwen35b`, `asr-ocr-gemma12b`, `asr-ocr-gemma26b` | `whisper-turbo` + `qwen35-2b` + the named SLM |
-| planned | ASR + SLM (no OCR); a single visual model | — |
+| `single-pass` | `pipeline-configs.yaml` only: `gemma12-single` (keywords `single`, `gemma12`), run with `make run name=single ...`; not in the benchmark | `gemma4-12b` alone: caption + ≤24 keyframes + 30 s audio clips in one request |
+| planned | ASR + SLM (no OCR) | — |
 
 Behaviour:
 

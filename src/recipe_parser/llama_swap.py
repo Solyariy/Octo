@@ -88,6 +88,14 @@ def image_part(image: Image.Image) -> dict:
     }
 
 
+def audio_part(wav: bytes) -> dict:
+    """An OpenAI `input_audio` content part holding a WAV clip (llama-server + audio mmproj)."""
+    return {
+        "type": "input_audio",
+        "input_audio": {"data": base64.b64encode(wav).decode(), "format": "wav"},
+    }
+
+
 def wav_bytes(audio: np.ndarray, sample_rate: int) -> bytes:
     """Mono float32 in [-1, 1] -> 16-bit PCM WAV."""
     pcm = (
