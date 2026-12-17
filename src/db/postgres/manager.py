@@ -26,7 +26,7 @@ from src.db.postgres.schemas import (
     UserInfo,
 )
 from src.enums import Platform, ProcessingStatus, WebhookStatus
-from src.recipe_parser.schemas import ParseResult
+from src.recipe_parser.recipe.schemas import ParseResult
 from src.utils.annotations import StrUUID
 from src.utils.logs import LoggerMixin
 

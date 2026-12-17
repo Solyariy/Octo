@@ -14,7 +14,7 @@ import argparse
 
 from pydantic import ValidationError
 
-from src.recipe_parser.schemas import Ingredient, ParseResult, Recipe, Step
+from src.recipe_parser.recipe.schemas import Ingredient, ParseResult, Recipe, Step
 from src.settings import main_settings
 
 

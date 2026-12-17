@@ -19,7 +19,7 @@ Mac: scrape (or reuse temp/ cache) → decode audio (WAV) + sample keyframes (JP
 ```
 ┌──────────── Mac (Octo) ────────────┐       LAN, HTTP :8080        ┌────────── GPU PC ──────────┐
 │ cli.recipe_parser / recipe_bench   │ /v1/audio/transcriptions ──▶ │ llama-swap (systemd)       │
-│  ├ reels.prepare_reel (temp/ cache)│ /v1/chat/completions     ──▶ │  ├ whisper-server  (ASR)   │
+│  ├ reels.store.prepare_reel (cache)│ /v1/chat/completions     ──▶ │  ├ whisper-server  (ASR)   │
 │  ├ PyAV audio, keyframes           │ /v1/models, /api/models/…    │  └ llama-server    (OCR,SLM)│
 │  └ pipelines/* → roles → llama_swap├──────────────────────────────┤ RTX 4060 Ti 16 GB          │
 └────────────────────────────────────┘                              └────────────────────────────┘
@@ -110,19 +110,20 @@ hf download ggerganov/whisper.cpp ggml-large-v3-turbo.bin   # 1.6 GB, into ~/.ca
 
 1. Download one quant on the PC (`hf download <repo> --include "<file>"`, plus `*mmproj*` for vision models).
 2. Add a `config.yaml` entry, validate, restart the service.
-3. In Octo: a `ParserModelsEnum` member + `ParserModelSpec(role, swap_id, repo)` in `src/recipe_parser/models.py`, and a `PIPELINES` entry in `src/recipe_parser/pipelines/__init__.py` if it should be a named pipeline.
+3. In Octo: a `ParserModelsEnum` member + `ParserModelSpec(role, swap_id, repo)` in `src/recipe_parser/models/registry.py`, and a `PIPELINES` entry in `src/recipe_parser/pipelines/__init__.py` if it should be a named pipeline.
 
 ## 3. Octo side (Mac)
 
 | Piece | Where |
 |---|---|
 | `LLAMA_SWAP_URL` (default `http://192.168.31.49:8080`, override in `.env`) | `src/settings.py` |
-| HTTP client: chat, vision `image_url` parts, WAV + multipart transcription, unload | `src/recipe_parser/llama_swap.py` |
-| `Transcriber` / `FrameReader` / `TextGenerator` (warm-up, check, unload) | `src/recipe_parser/roles.py` |
-| Model slugs → llama-swap IDs | `src/recipe_parser/models.py` |
-| Shared stage functions | `src/recipe_parser/stages.py` |
+| HTTP client: chat, vision `image_url` parts, WAV + multipart transcription, unload | `src/recipe_parser/models/llama_swap.py` |
+| `Transcriber` / `FrameReader` / `TextGenerator` (warm-up, check, unload) | `src/recipe_parser/models/roles.py` |
+| Model slugs → llama-swap IDs | `src/recipe_parser/models/registry.py` |
+| Shared stage functions (SLM with JSON retries; ASR/OCR/single-pass media) | `src/recipe_parser/stages/{slm,media}.py` |
 | Pipeline classes + registry | `src/recipe_parser/pipelines/` |
-| Reel cache, benchmark, reports | `reels.py`, `bench.py`, `reports.py` |
+| Recipe schema, caption gate, prompts, JSON validation | `src/recipe_parser/recipe/` |
+| Reel cache, benchmark, reports | `src/recipe_parser/reels/`, `src/recipe_parser/bench/` |
 
 Models (`--asr/--ocr/--slm` values) → llama-swap IDs:
 

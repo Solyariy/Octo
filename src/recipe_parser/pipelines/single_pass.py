@@ -6,11 +6,12 @@ hears the speech and reads the frames itself. `Evidence` keeps only the caption.
 
 from pathlib import Path
 
-from src.recipe_parser.models import ParserModelsEnum, ParserRole
+from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models.roles import TextGenerator
 from src.recipe_parser.pipelines.base import ParsePipeline
-from src.recipe_parser.roles import TextGenerator
-from src.recipe_parser.schemas import Evidence, SlmRun
-from src.recipe_parser.stages import media_parts, single_pass
+from src.recipe_parser.recipe.schemas import Evidence, SlmRun
+from src.recipe_parser.stages.media import media_parts
+from src.recipe_parser.stages.slm import single_pass
 
 
 class SinglePassPipeline(ParsePipeline):
@@ -30,10 +31,10 @@ class SinglePassPipeline(ParsePipeline):
         return self.models[ParserRole.SLM]
 
     def parse_media(
-        self,
-        video: Path,
-        evidence: Evidence,
-        stage_seconds: dict[str, float],
+            self,
+            video: Path,
+            evidence: Evidence,
+            stage_seconds: dict[str, float],
     ) -> SlmRun:
         images, audios, stage_seconds["media"] = media_parts(video)
         self.log_info(

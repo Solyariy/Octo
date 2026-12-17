@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from src.db.postgres.schemas import Post
 from src.enums import Modality, Platform, ProcessingStatus
 from src.link_scrapers.schemas import ScrapedPost
-from src.recipe_parser.schemas import ParsePath, Recipe
+from src.recipe_parser.recipe.schemas import ParsePath, Recipe
 from src.utils.annotations import StrUUID
 
 

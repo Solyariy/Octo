@@ -38,6 +38,6 @@
 - `db/AGENTS.md` — shared datastore rules; delegates to `db/postgres/AGENTS.md` and `db/qdrant/AGENTS.md`
 - `embedders/AGENTS.md` — embedding model registry, backend managers, manual model checks
 - `link_scrapers/AGENTS.md` — resolving social-media URLs (Instagram, Threads; standalone YouTube scraper) to fetchable media
-- `recipe_parser/AGENTS.md` — cooking reel → English recipe JSON (served over HTTP by `services/recipe_jobs.py` + `api/recipes.py`) through pluggable `pipelines/` (caption gate, Whisper, keyframe OCR, SLM with JSON retries), every model on the GPU PC's llama-swap, and the benchmark
+- `recipe_parser/AGENTS.md` — cooking reel → English recipe JSON (served over HTTP by `services/recipe_jobs.py` + `api/recipes.py`), every model on the GPU PC's llama-swap; layered into `recipe/` (schema, caption gate, prompts, JSON validation), `../models_` (llama-swap client + role wrappers), `stages/`, `pipelines/`, `reels/` (reel cache) and `bench/`, each with its own `AGENTS.md`
 - `services/AGENTS.md` — `OmniPipeline` (post processing behind `POST /process/all` and task retries) and `RecipeParseWorker` + webhook delivery behind `/api/recipes`
 - `utils/AGENTS.md` — logging, type annotations, download and video helpers

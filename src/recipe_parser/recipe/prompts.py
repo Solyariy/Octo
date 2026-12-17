@@ -1,6 +1,6 @@
 import re
 
-from src.recipe_parser.schemas import Evidence, Recipe
+from src.recipe_parser.recipe.schemas import Evidence, Recipe
 
 # `content` is a string, or OpenAI content parts (text / image_url / input_audio) for omni models
 Message = dict[str, str | list[dict]]
@@ -112,9 +112,9 @@ def combine_messages(evidence: Evidence) -> list[Message]:
 
 
 def single_pass_messages(
-    caption: str,
-    image_parts: list[dict],
-    audio_parts: list[dict],
+        caption: str,
+        image_parts: list[dict],
+        audio_parts: list[dict],
 ) -> list[Message]:
     """Text first, then frames, then audio: Gemma 4 wants audio after the text."""
     text = SINGLE_PASS_TEMPLATE.format(caption=caption.strip() or "(none)")
@@ -128,9 +128,9 @@ def single_pass_messages(
 
 
 def retry_messages(
-    messages: list[Message],
-    raw_output: str,
-    error: str,
+        messages: list[Message],
+        raw_output: str,
+        error: str,
 ) -> list[Message]:
     return [
         *messages,

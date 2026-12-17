@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from src.recipe_parser.models import ParserModelsEnum, ParserRole
+from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
 from src.recipe_parser.pipelines.asr_ocr_slm import AsrOcrSlmPipeline
 from src.recipe_parser.pipelines.base import ParsePipeline, PipelineConfig
 from src.recipe_parser.pipelines.single_pass import SinglePassPipeline
@@ -68,7 +68,7 @@ def _parse_entry(name: str, entry: dict) -> NamedPipelineConfig:
 
 
 def load_pipeline_configs(
-    path: Path = DEFAULT_CONFIGS_PATH,
+        path: Path = DEFAULT_CONFIGS_PATH,
 ) -> list[NamedPipelineConfig]:
     data = yaml.safe_load(path.read_text()) or {}
     configs = [_parse_entry(name, entry) for name, entry in (data.get("configs") or {}).items()]
@@ -83,8 +83,8 @@ def load_pipeline_configs(
 
 
 def find_pipeline_config(
-    name: str,
-    path: Path = DEFAULT_CONFIGS_PATH,
+        name: str,
+        path: Path = DEFAULT_CONFIGS_PATH,
 ) -> NamedPipelineConfig:
     """Match `name` against config names first, then keywords."""
     configs = load_pipeline_configs(path)

@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from src.recipe_parser.models import ParserModelsEnum, ParserRole
-from src.recipe_parser.roles import ParserModel, TextGenerator, build_model
-from src.recipe_parser.schemas import Evidence, ParseResult, SlmRun
-from src.recipe_parser.stages import parse_caption
+from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models.roles import ParserModel, TextGenerator, build_model
+from src.recipe_parser.recipe.schemas import Evidence, ParseResult, SlmRun
+from src.recipe_parser.stages.slm import parse_caption
 from src.utils.logs import LoggerMixin
 
 
@@ -44,19 +44,19 @@ class ParsePipeline(LoggerMixin, ABC):
 
     @abstractmethod
     def parse_media(
-        self,
-        video: Path,
-        evidence: Evidence,
-        stage_seconds: dict[str, float],
+            self,
+            video: Path,
+            evidence: Evidence,
+            stage_seconds: dict[str, float],
     ) -> SlmRun:
         """Fill `evidence` and `stage_seconds` from the video and return the final SLM run."""
 
     def parse(
-        self,
-        video: Path,
-        caption: str | None,
-        *,
-        force_av: bool = False,
+            self,
+            video: Path,
+            caption: str | None,
+            *,
+            force_av: bool = False,
     ) -> ParseResult:
         """Caption gate → caption parse; a complete recipe returns unless `force_av`."""
         evidence = Evidence(caption=caption or "")
@@ -111,7 +111,7 @@ class PipelineConfig:
                 )
 
     def build(
-        self,
-        overrides: dict[ParserRole, ParserModelsEnum] | None = None,
+            self,
+            overrides: dict[ParserRole, ParserModelsEnum] | None = None,
     ) -> ParsePipeline:
         return self.pipeline({**self.models, **(overrides or {})})

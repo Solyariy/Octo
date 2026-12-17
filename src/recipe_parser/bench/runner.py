@@ -1,78 +1,30 @@
 """Benchmark runner: compare pipelines from `pipelines.PIPELINES` on prepared reels.
 
 Layout under `RECIPES_TEMP_DIR_PATH`:
-- `media/<shortcode>/` — prepared reels (`reels.py`)
-- `cache/{asr,ocr}/<model slug>/<shortcode>.json` — media-stage outputs reused across runs
-- `runs/<UTC timestamp>/` — written by `reports.write_reports`
+- `media/<shortcode>/` — prepared reels (`reels/store.py`)
+- `cache/{asr,ocr}/<model slug>/<shortcode>.json` — media-stage outputs (`bench/stage_cache.py`)
+- `runs/<UTC timestamp>/` — written by `bench/reports.write_reports`
 
 Stage-major, so llama-swap swaps each model in once per run. Media stages a pipeline does not
 use (no `ocr` role, say) are left out of its evidence and timings. Pipelines whose SLM step is not
 caption + combine (a single visual model) need their own SLM step here before they can run.
 """
 
-import json
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
-from src.recipe_parser.models import ParserModelsEnum, ParserRole
+from src.recipe_parser.bench.stage_cache import read_cache, write_cache
+from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models.roles import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.pipelines import PIPELINES, PipelineConfig
-from src.recipe_parser.reels import Reel
-from src.recipe_parser.roles import FrameReader, TextGenerator, Transcriber
-from src.recipe_parser.schemas import Evidence, ParsePath, Recipe, SlmRun
-from src.recipe_parser.stages import combine, parse_caption, read_screen, transcribe_video
-from src.settings import main_settings
+from src.recipe_parser.recipe.schemas import Evidence, ParsePath, Recipe, SlmRun
+from src.recipe_parser.reels.store import Reel
+from src.recipe_parser.stages.media import read_screen, transcribe_video
+from src.recipe_parser.stages.slm import combine, parse_caption
 from src.utils.logs import Logger
 
 MEDIA_ROLES = (ParserRole.ASR, ParserRole.OCR)
-
-
-# ---- stage cache -------------------------------------------------------------------------
-
-
-def _cache_path(
-    role: ParserRole,
-    model: ParserModelsEnum,
-    shortcode: str,
-):
-    return main_settings.RECIPES_TEMP_DIR_PATH / "cache" / role / model.value / f"{shortcode}.json"
-
-
-def read_cache(
-    role: ParserRole,
-    model: ParserModelsEnum,
-    shortcode: str,
-) -> dict | None:
-    path = _cache_path(
-        role,
-        model,
-        shortcode,
-    )
-    return json.loads(path.read_text()) if path.exists() else None
-
-
-def _write_cache(
-    role: ParserRole,
-    model: ParserModelsEnum,
-    shortcode: str,
-    payload: dict,
-) -> None:
-    path = _cache_path(
-        role,
-        model,
-        shortcode,
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(
-            payload,
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
-
-
-# ---- run ---------------------------------------------------------------------------------
 
 
 class ReelResult(BaseModel):
@@ -100,9 +52,9 @@ class BenchRun:
 
 
 def _run_media_stage(
-    role: ParserRole,
-    model: ParserModelsEnum,
-    reels: list[Reel],
+        role: ParserRole,
+        model: ParserModelsEnum,
+        reels: list[Reel],
 ) -> float:
     """Fill the `role` cache for `reels`; returns the llama-swap load time."""
     built = Transcriber(model) if role is ParserRole.ASR else FrameReader(model)
@@ -114,7 +66,7 @@ def _run_media_stage(
             else:
                 lines, seconds = read_screen(built, reel.video)
                 payload = {"lines": lines, "seconds": seconds}
-            _write_cache(
+            write_cache(
                 role,
                 model,
                 reel.shortcode,
@@ -198,11 +150,11 @@ def run_bench(pipeline_names: list[str], reels: list[Reel]) -> BenchRun:
 
 
 def _reel_result(
-    name: str,
-    reel: Reel,
-    caption_run: SlmRun | None,
-    combine_run: SlmRun,
-    evidence: Evidence,
+        name: str,
+        reel: Reel,
+        caption_run: SlmRun | None,
+        combine_run: SlmRun,
+        evidence: Evidence,
 ) -> ReelResult:
     """Apply the production rule: a complete caption recipe wins and skips the media stages."""
     config = PIPELINES[name]

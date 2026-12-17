@@ -6,8 +6,8 @@ import json
 import statistics
 from pathlib import Path
 
-from src.recipe_parser.bench import BenchRun, ReelResult
-from src.recipe_parser.models import ParserRole
+from src.recipe_parser.bench.runner import BenchRun, ReelResult
+from src.recipe_parser.models.registry import ParserRole
 from src.recipe_parser.pipelines import PIPELINES
 from src.settings import main_settings
 from src.utils.order import get_datetime_utc
@@ -75,9 +75,9 @@ def summarize(bench: BenchRun, pipeline_names: list[str]) -> list[dict]:
 
 
 def _write_summary(
-    path: Path,
-    bench: BenchRun,
-    pipeline_names: list[str],
+        path: Path,
+        bench: BenchRun,
+        pipeline_names: list[str],
 ) -> None:
     rows = summarize(bench, pipeline_names)
     with path.open("w", newline="") as f:

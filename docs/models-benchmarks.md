@@ -1,6 +1,6 @@
 # Model Benchmarks: ASR, OCR and SLM
 
-*Updated: 2026-11-26. This file is the record of every model tested for the recipe parser. Project status and next steps are in `docs/current-state.md`. Inkling patching details are in `docs/inkling-gguf-fix.md` and `docs/inkling-model-summary.md`. The `hf-*`, `mlx-*` and `gguf-*` slugs below belong to local backends that were removed on 2026-11-26, when the parser became remote only; current slugs are in `ParserModelsEnum` (`src/recipe_parser/models.py`) and `docs/remote-slm-setup.md`.*
+*Updated: 2026-11-26. This file is the record of every model tested for the recipe parser. Project status and next steps are in `docs/current-state.md`. Inkling patching details are in `docs/inkling-gguf-fix.md` and `docs/inkling-model-summary.md`. The `hf-*`, `mlx-*` and `gguf-*` slugs below belong to local backends that were removed on 2026-11-26, when the parser became remote only; current slugs are in `ParserModelsEnum` (`src/recipe_parser/models/registry.py`) and `docs/remote-slm-setup.md`.*
 
 ## Setup
 

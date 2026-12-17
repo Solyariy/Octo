@@ -2,11 +2,12 @@
 
 from pathlib import Path
 
-from src.recipe_parser.models import ParserRole
+from src.recipe_parser.models.registry import ParserRole
+from src.recipe_parser.models.roles import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.pipelines.base import ParsePipeline
-from src.recipe_parser.roles import FrameReader, TextGenerator, Transcriber
-from src.recipe_parser.schemas import Evidence, SlmRun
-from src.recipe_parser.stages import combine, read_screen, transcribe_video
+from src.recipe_parser.recipe.schemas import Evidence, SlmRun
+from src.recipe_parser.stages.media import read_screen, transcribe_video
+from src.recipe_parser.stages.slm import combine
 
 
 class AsrOcrSlmPipeline(ParsePipeline):
@@ -18,10 +19,10 @@ class AsrOcrSlmPipeline(ParsePipeline):
         return self.models[ParserRole.SLM]
 
     def parse_media(
-        self,
-        video: Path,
-        evidence: Evidence,
-        stage_seconds: dict[str, float],
+            self,
+            video: Path,
+            evidence: Evidence,
+            stage_seconds: dict[str, float],
     ) -> SlmRun:
         transcriber: Transcriber = self.models[ParserRole.ASR]
         reader: FrameReader = self.models[ParserRole.OCR]

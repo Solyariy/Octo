@@ -20,11 +20,11 @@ import aiohttp
 
 from src.link_scrapers.errors import ScraperStatusError
 from src.link_scrapers.scrapers.instagram_common import extract_shortcode
-from src.recipe_parser.bench import run_bench
+from src.recipe_parser.bench.reports import summarize, write_reports
+from src.recipe_parser.bench.runner import run_bench
+from src.recipe_parser.models.roles import build_model
 from src.recipe_parser.pipelines import PIPELINES
-from src.recipe_parser.reels import load_reel, prepare_reel, read_urls
-from src.recipe_parser.reports import summarize, write_reports
-from src.recipe_parser.roles import build_model
+from src.recipe_parser.reels.store import load_reel, prepare_reel, read_urls
 
 DEFAULT_URLS = Path(__file__).parents[1] / "seeds" / "seed_urls_recipies.txt"
 

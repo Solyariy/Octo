@@ -18,8 +18,8 @@ from src.db.postgres.schemas import RecipeParseJob
 from src.enums import ProcessingStatus
 from src.recipe_parser.pipelines.base import ParsePipeline
 from src.recipe_parser.pipelines.configs import find_pipeline_config
-from src.recipe_parser.reels import prepare_reel
-from src.recipe_parser.schemas import ParseResult
+from src.recipe_parser.recipe.schemas import ParseResult
+from src.recipe_parser.reels.store import prepare_reel
 from src.services.recipe_webhook import deliver_webhook
 from src.settings import main_settings
 from src.utils.basic import describe_error

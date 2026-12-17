@@ -9,7 +9,7 @@ import re
 
 from pydantic import ValidationError
 
-from src.recipe_parser.schemas import ErrorKind, Recipe
+from src.recipe_parser.recipe.schemas import ErrorKind, Recipe
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
