@@ -6,7 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.api.schemas import InputPost
+from src.api.requests import InputPost
 from src.db.postgres.models import (
     PostPostgres,
     RecipeParsePostgres,

@@ -1,3 +1,5 @@
+"""Request bodies: what clients send. What the API sends back is in `responses.py`."""
+
 from pydantic import AnyHttpUrl, BaseModel, Field, computed_field, field_validator
 
 from src.enums import Platform

@@ -20,9 +20,9 @@ class AuthManager:
 
     @classmethod
     def create_access_token(
-        cls,
-        data: dict,
-        expires_delta: timedelta = main_settings.ACCESS_TOKEN_EXPIRE_MINUTES,
+            cls,
+            data: dict,
+            expires_delta: timedelta = main_settings.ACCESS_TOKEN_EXPIRE_MINUTES,
     ):
         to_encode = data.copy()
         if expires_delta:
@@ -71,10 +71,10 @@ class AuthManager:
 
     @classmethod
     async def authenticate_user(
-        cls,
-        email: str,
-        password: str,
-        pg_manager: PostgresManager,
+            cls,
+            email: str,
+            password: str,
+            pg_manager: PostgresManager,
     ) -> Token:
         pg_user = await pg_manager.get_user_for_auth(user_email=email)
         is_valid = cls.verify_password(password, pg_user.hashed_password)
@@ -86,10 +86,3 @@ class AuthManager:
             )
         access_token = cls.create_access_token(data={"sub": email})
         return Token(access_token=access_token, token_type="bearer")
-
-
-if __name__ == "__main__":
-    import uuid
-
-    tp = AuthManager.get_password_hash("admin")
-    print(uuid.uuid4(), tp)

@@ -12,8 +12,8 @@ from starlette import status
 
 from src.api.auth.api_key import ApiKeyDep
 from src.api.dependencies import PostgresManagerDep, RecipeWorkerDep
+from src.api.requests import RecipeParseRequest
 from src.api.responses import PipelineConfigInfo
-from src.api.schemas import RecipeParseRequest
 from src.db.postgres.schemas import RecipeParseJob
 from src.recipe_parser.pipelines.configs import find_pipeline_config, load_pipeline_configs
 from src.services.schemas import RecipeParseAccepted
@@ -47,9 +47,9 @@ async def list_configs() -> list[PipelineConfigInfo]:
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def post_parse(
-    body: RecipeParseRequest,
-    pg_manager: PostgresManagerDep,
-    worker: RecipeWorkerDep,
+        body: RecipeParseRequest,
+        pg_manager: PostgresManagerDep,
+        worker: RecipeWorkerDep,
 ) -> RecipeParseAccepted:
     """Queue a parse; the result is POSTed to `callback_url` when the job ends."""
     try:
@@ -88,8 +88,8 @@ async def post_parse(
 
 @recipes_router.get("/parse/{job_id}", response_model=RecipeParseJob)
 async def get_parse(
-    job_id: UUID,
-    pg_manager: PostgresManagerDep,
+        job_id: UUID,
+        pg_manager: PostgresManagerDep,
 ) -> RecipeParseJob:
     """Job state, recipe and webhook delivery outcome."""
     job = await pg_manager.get_recipe_parse(job_id)

@@ -9,7 +9,7 @@
 - The empty `__init__.py`, the layering below, and the package's public surface; each subfolder owns its own modules (see Child DOX Index)
 - Public surface (moving or renaming any of these is a change in `src/` or `cli/` too):
   - `src.services.recipe_jobs.RecipeParseWorker` (`/api/recipes`): `reels.store.prepare_reel`, `pipelines.configs.find_pipeline_config`, `pipelines.base.ParsePipeline.parse`, `recipe.schemas.ParseResult`
-  - `src.api.recipes`: `pipelines.configs.find_pipeline_config` / `load_pipeline_configs`
+  - `src.api.routes.recipes`: `pipelines.configs.find_pipeline_config` / `load_pipeline_configs`
   - `src.db.postgres` and `src.services.schemas`: `recipe.schemas.ParseResult` / `Recipe` / `ParsePath`
   - `cli/recipe_*.py`: `pipelines` (`PIPELINES`, `DEFAULT_PIPELINE`, `configs`), `reels.store`, `models.registry`, `models.roles.build_model`, `bench.runner`, `bench.reports`, `recipe.schemas`
 

@@ -1,3 +1,5 @@
+"""`/api/tasks`: the processing batches `POST /process/all` and retries create (user JWT)."""
+
 from typing import Annotated
 from uuid import UUID
 
@@ -6,16 +8,10 @@ from fastapi_pagination import Params
 from starlette import status
 
 from src.api.auth.dependencies import CurrentUserDep
-from src.api.dependencies import (
-    AiohttpClientDep,
-    EmbedderDep,
-    PostgresManagerDep,
-    QdrantManagerDep,
-)
+from src.api.dependencies import OmniPipelineDep, PostgresManagerDep
 from src.api.responses import TaskPage
 from src.db.postgres.schemas import TaskDetail
 from src.enums import ProcessingStatus
-from src.services.omni_pipeline import OmniPipeline
 from src.services.schemas import ProcessingAccepted
 from src.utils.logs import Logger
 from src.utils.order import get_log_id
@@ -27,9 +23,9 @@ TASK_NOT_FOUND = "Task not found"
 
 @tasks_router.get("", response_model=TaskPage)
 async def list_tasks(
-    user_info: CurrentUserDep,
-    pg_manager: PostgresManagerDep,
-    params: Annotated[Params, Depends()],
+        user_info: CurrentUserDep,
+        pg_manager: PostgresManagerDep,
+        params: Annotated[Params, Depends()],
 ) -> TaskPage:
     """The caller's tasks, newest first, with per-task counts and derived status."""
     raw = params.to_raw_params().as_limit_offset()
@@ -47,9 +43,9 @@ async def list_tasks(
 
 @tasks_router.get("/{task_id}", response_model=TaskDetail)
 async def get_task(
-    task_id: UUID,
-    user_info: CurrentUserDep,
-    pg_manager: PostgresManagerDep,
+        task_id: UUID,
+        user_info: CurrentUserDep,
+        pg_manager: PostgresManagerDep,
 ) -> TaskDetail:
     """One task with every post and its outcome (status, failed stage, error) in this task."""
     task = await pg_manager.get_task_detail(user_id=user_info.id, task_id=task_id)
@@ -67,13 +63,11 @@ async def get_task(
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def retry_task(
-    task_id: UUID,
-    background_tasks: BackgroundTasks,
-    user_info: CurrentUserDep,
-    pg_manager: PostgresManagerDep,
-    qdrant_manager: QdrantManagerDep,
-    aiohttp_client: AiohttpClientDep,
-    embedder: EmbedderDep,
+        task_id: UUID,
+        background_tasks: BackgroundTasks,
+        user_info: CurrentUserDep,
+        pg_manager: PostgresManagerDep,
+        pipeline: OmniPipelineDep,
 ) -> ProcessingAccepted:
     """Re-run the task's posts that failed and are still `FAILED`, as a new task."""
     task = await pg_manager.get_task(user_id=user_info.id, task_id=task_id)
@@ -100,12 +94,6 @@ async def retry_task(
             detail="No failed posts left to retry",
         )
 
-    pipeline = OmniPipeline(
-        pg_manager=pg_manager,
-        qdrant_manager=qdrant_manager,
-        aiohttp_client=aiohttp_client,
-        embedder=embedder,
-    )
     background_tasks.add_task(
         pipeline.run,
         new_task_id,

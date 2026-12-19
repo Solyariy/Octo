@@ -1,3 +1,5 @@
+"""`/auth`: JWT login (`POST /auth/token`, no credentials) and the caller's own profile (JWT)."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -9,12 +11,12 @@ from src.api.auth.schemas import Token
 from src.api.dependencies import PostgresManagerDep
 from src.db.postgres.schemas import UserInfo
 
-auth_router = APIRouter()
+auth_router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @auth_router.post("/token")
 async def login_for_access_token(
-    form_data: Annotated[OAuth2PasswordRequestForm, Depends()], pg_manager: PostgresManagerDep
+        form_data: Annotated[OAuth2PasswordRequestForm, Depends()], pg_manager: PostgresManagerDep
 ) -> Token:
     return await AuthManager.authenticate_user(
         email=form_data.username,

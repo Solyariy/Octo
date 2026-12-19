@@ -4,7 +4,7 @@ from pathlib import Path
 
 from sqlalchemy.exc import NoResultFound
 
-from src.api.schemas import InputPost
+from src.api.requests import InputPost
 from src.db.postgres.init_db import postgres_lifespan
 from src.db.postgres.manager import PostgresManager
 

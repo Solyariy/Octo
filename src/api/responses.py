@@ -1,3 +1,6 @@
+"""Response shapes only the API uses; shared ones come from `src.db.postgres.schemas` and
+`src.services.schemas`."""
+
 from fastapi_pagination import Page
 from fastapi_pagination.customization import CustomizedPage, UseIncludeTotal, UseName
 from pydantic import BaseModel

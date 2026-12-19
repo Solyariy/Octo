@@ -1,6 +1,6 @@
 # Recipe API: integrating another service
 
-*Contract for callers of `/api/recipes` (e.g. the DRF recipe app). Code: `src/api/recipes.py`, `src/services/recipe_jobs.py`, `src/services/recipe_webhook.py`.*
+*Contract for callers of `/api/recipes` (e.g. the DRF recipe app). Code: `src/api/routes/recipes.py`, `src/services/recipe_jobs.py`, `src/services/recipe_webhook.py`.*
 
 ## Flow
 

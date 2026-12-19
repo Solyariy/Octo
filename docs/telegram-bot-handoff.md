@@ -12,11 +12,11 @@
 
 | Area | Fact | Where |
 |---|---|---|
-| Ingestion | `POST /save` stores post urls as `PENDING` → `POST /process/all` claims them as a task → `OmniPipeline.run` in `BackgroundTasks` | `src/api/router.py`, `src/services/omni_pipeline.py` |
+| Ingestion | `POST /save` stores post urls as `PENDING` → `POST /process/all` claims them as a task → `OmniPipeline.run` in `BackgroundTasks` | `src/api/routes/posts.py`, `src/services/omni_pipeline.py` |
 | Pipeline | scrape → download into an `aiofiles` `TemporaryDirectory` under `TEMP_DIR_PATH` → embed → Qdrant upsert → finalize. **The temp dir is deleted after embedding: Octo keeps no media files**, only `posts` rows + vectors | `src/services/omni_pipeline.py` |
 | Embedder | EmbeddingGemma 2 (`GEMMA2_OMNI`, 768-d), text + images + video in one space; queries use `prompt_name="SearchQuery"`; every caller holds `EMBED_LOCK` | `src/embedders/` |
 | Video embedding | `num_frames = min(32, ceil(duration_s))`, chosen with `np.linspace` across the **whole** video, so long videos are fully but sparsely covered (5 min → 32 frames, about 1 per 9 s) | `src/embedders/managers/omni_manager.py`, `src/utils/video.py` |
-| Search | `GET /search?q=` → Qdrant grouped by `post_id`, always filtered by `user_id` → posts hydrated from Postgres | `src/api/router.py`, `src/db/qdrant/manager.py` |
+| Search | `GET /search?q=` → Qdrant grouped by `post_id`, always filtered by `user_id` → posts hydrated from Postgres | `src/api/routes/search.py`, `src/db/qdrant/manager.py` |
 | Qdrant payload | `{user_id, post_id, platform, modality, media_index, created_at}`; point id `uuid5(post_id:modality:media_index)` | `src/db/qdrant/schemas.py` |
 | Postgres | `users(id, email, hashed_password)`; `posts(id, url UNIQUE, platform, status, user_id, created_at)`; plus `tasks`, `task_posts`, `scraper_statuses`, `recipe_parses` | `src/db/postgres/models.py` |
 | Auth | JWT (`POST /auth/token`, `CurrentUserDep`) for user routes; `X-API-Key` for `/api/recipes` | `src/api/auth/` |

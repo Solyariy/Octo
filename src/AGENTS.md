@@ -25,7 +25,7 @@
 
 - `embedder` is the one `OmniPipeline.EMBEDDER` (EmbeddingGemma 2) manager, loaded via `asyncio.to_thread` during startup and unloaded on shutdown; startup therefore takes seconds and downloads the model on first boot
 - Async is the default for I/O (asyncpg, SQLAlchemy async, `AsyncQdrantClient`, aiohttp, aiofiles); model loading and inference in `embedders/` is synchronous and blocking, so routes offload it with `asyncio.to_thread`
-- `src.api.auth` issues JWTs at `POST /auth/token`; `get_current_user` decodes the bearer token and loads the user, so `CurrentUserDep` routes require a token. The service-to-service `/api/recipes` routes use `X-API-Key` instead (`src.api.auth.api_key`)
+- `src.api.routes.auth` issues JWTs at `POST /auth/token` (via `src.api.auth.auth_manager.AuthManager`); `src.api.auth.dependencies.get_current_user` decodes the bearer token and loads the user, so `CurrentUserDep` routes require a token. The service-to-service `/api/recipes` routes use `X-API-Key` instead (`src.api.auth.api_key`)
 
 ## Verification
 
@@ -34,10 +34,10 @@
 
 ## Child DOX Index
 
-- `api/AGENTS.md` — HTTP routes, request schemas, FastAPI dependencies
+- `api/AGENTS.md` — HTTP surface: `router.py` (the one mounted router), request/response models, auth mechanisms, FastAPI dependencies; delegates every endpoint to `api/routes/AGENTS.md`
 - `db/AGENTS.md` — shared datastore rules; delegates to `db/postgres/AGENTS.md` and `db/qdrant/AGENTS.md`
 - `embedders/AGENTS.md` — embedding model registry, backend managers, manual model checks
 - `link_scrapers/AGENTS.md` — resolving social-media URLs (Instagram, Threads; standalone YouTube scraper) to fetchable media
-- `recipe_parser/AGENTS.md` — cooking reel → English recipe JSON (served over HTTP by `services/recipe_jobs.py` + `api/recipes.py`), every model on the GPU PC's llama-swap; layered into `recipe/` (schema, caption gate, prompts, JSON validation), `../models_` (llama-swap client + role wrappers), `stages/`, `pipelines/`, `reels/` (reel cache) and `bench/`, each with its own `AGENTS.md`
+- `recipe_parser/AGENTS.md` — cooking reel → English recipe JSON (served over HTTP by `services/recipe_jobs.py` + `api/routes/recipes.py`), every model on the GPU PC's llama-swap; layered into `recipe/` (schema, caption gate, prompts, JSON validation), `../models_` (llama-swap client + role wrappers), `stages/`, `pipelines/`, `reels/` (reel cache) and `bench/`, each with its own `AGENTS.md`
 - `services/AGENTS.md` — `OmniPipeline` (post processing behind `POST /process/all` and task retries) and `RecipeParseWorker` + webhook delivery behind `/api/recipes`
 - `utils/AGENTS.md` — logging, type annotations, download and video helpers
