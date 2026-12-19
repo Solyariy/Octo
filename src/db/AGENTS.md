@@ -14,12 +14,12 @@
 - One package per datastore, each shaped as `init_db` / `models` / `schemas` / `manager`
 - Connection settings come from `src.settings.db_settings`; this package defines none of its own. Every one has a default, so `.env` may omit them all
 - Defaults target a local stack (`localhost:5555` / `localhost:6333`); `docker-compose.yml` overrides the app container to the `postgres` and `qdrant` service hostnames
-- No module here builds a connected client at import time. Each datastore exposes an app-scoped `@asynccontextmanager` entered once by `src.main`'s `AsyncExitStack`; any new datastore must follow that shape
+- No module here builds a connected client at import time. Each datastore exposes an app-scoped `@asynccontextmanager` entered once by `src.services.container.services_lifespan`'s `AsyncExitStack`; any new datastore must follow that shape
 - Managers take an already-built connection object in their constructor and never reach for a global
 
 ## Work Guidance
 
-- Routes never touch this package directly: they depend on the `QdrantManagerDep` / `PostgresManagerDep` aliases in `src.api.dependencies`, which build a manager per request over the connection on `app.state`
+- Entry points never touch this package directly: they call `src.services` use cases, which hold the one `PostgresManager` / `QdrantManager` built by `services_lifespan` (managers are stateless wrappers, so one each is shared). Only JWT auth reads `PostgresManagerDep` from `src.api.dependencies`
 
 ## Verification
 

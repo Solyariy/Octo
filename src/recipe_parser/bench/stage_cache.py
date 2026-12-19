@@ -6,7 +6,7 @@ Media-stage outputs are reused across benchmark runs; delete a model's folder to
 import json
 from pathlib import Path
 
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
 from src.settings import main_settings
 
 

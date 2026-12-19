@@ -4,9 +4,9 @@ from pathlib import Path
 
 from sqlalchemy.exc import NoResultFound
 
-from src.api.requests import InputPost
 from src.db.postgres.init_db import postgres_lifespan
 from src.db.postgres.manager import PostgresManager
+from src.services.schemas import InputPost
 
 DEFAULT_FILE = Path(__file__).parents[1] / "seeds" / "seed_urls.txt"
 

@@ -1,36 +1,34 @@
-"""`/api/tasks`: the processing batches `POST /process/all` and retries create (user JWT)."""
+"""`/api/tasks`: the processing batches `POST /process/all` and retries create (user JWT).
+
+The logic lives in `src.services.tasks.TaskService`.
+"""
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi_pagination import Params
 from starlette import status
 
 from src.api.auth.dependencies import CurrentUserDep
-from src.api.dependencies import OmniPipelineDep, PostgresManagerDep
+from src.api.dependencies import TaskServiceDep
 from src.api.responses import TaskPage
 from src.db.postgres.schemas import TaskDetail
-from src.enums import ProcessingStatus
 from src.services.schemas import ProcessingAccepted
-from src.utils.logs import Logger
-from src.utils.order import get_log_id
 
 tasks_router = APIRouter(prefix="/api/tasks", tags=["tasks"])
-
-TASK_NOT_FOUND = "Task not found"
 
 
 @tasks_router.get("", response_model=TaskPage)
 async def list_tasks(
         user_info: CurrentUserDep,
-        pg_manager: PostgresManagerDep,
+        service: TaskServiceDep,
         params: Annotated[Params, Depends()],
 ) -> TaskPage:
     """The caller's tasks, newest first, with per-task counts and derived status."""
     raw = params.to_raw_params().as_limit_offset()
-    items, total = await pg_manager.list_tasks(
-        user_id=user_info.id,
+    items, total = await service.list_tasks(
+        user_info,
         limit=raw.limit,
         offset=raw.offset,
     )
@@ -45,16 +43,10 @@ async def list_tasks(
 async def get_task(
         task_id: UUID,
         user_info: CurrentUserDep,
-        pg_manager: PostgresManagerDep,
+        service: TaskServiceDep,
 ) -> TaskDetail:
     """One task with every post and its outcome (status, failed stage, error) in this task."""
-    task = await pg_manager.get_task_detail(user_id=user_info.id, task_id=task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=TASK_NOT_FOUND,
-        )
-    return task
+    return await service.get_detail(user_info, task_id)
 
 
 @tasks_router.post(
@@ -64,51 +56,8 @@ async def get_task(
 )
 async def retry_task(
         task_id: UUID,
-        background_tasks: BackgroundTasks,
         user_info: CurrentUserDep,
-        pg_manager: PostgresManagerDep,
-        pipeline: OmniPipelineDep,
+        service: TaskServiceDep,
 ) -> ProcessingAccepted:
     """Re-run the task's posts that failed and are still `FAILED`, as a new task."""
-    task = await pg_manager.get_task(user_id=user_info.id, task_id=task_id)
-    if task is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=TASK_NOT_FOUND,
-        )
-    if task.status != ProcessingStatus.FAILED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Only failed tasks can be retried; this one is {task.status}",
-        )
-
-    log_id = get_log_id()
-    new_task_id, posts = await pg_manager.claim_failed_task_posts(
-        user_id=user_info.id,
-        task_id=task_id,
-        request_id=log_id,
-    )
-    if not posts:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No failed posts left to retry",
-        )
-
-    background_tasks.add_task(
-        pipeline.run,
-        new_task_id,
-        posts,
-        user_info,
-    )
-    Logger.info(
-        "Retry scheduled",
-        user_id=str(user_info.id),
-        retry_of=str(task_id),
-        task_id=str(new_task_id),
-        posts=len(posts),
-    )
-    return ProcessingAccepted(
-        log_id=log_id,
-        task_id=str(new_task_id),
-        post_ids=[str(p.id) for p in posts],
-    )
+    return await service.retry(user_info, task_id)

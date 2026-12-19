@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
-from src.recipe_parser.models.roles import ParserModel, TextGenerator, build_model
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_.roles import ParserModel, TextGenerator, build_model
 from src.recipe_parser.recipe.schemas import Evidence, ParseResult, SlmRun
 from src.recipe_parser.stages.slm import parse_caption
 from src.utils.logs import LoggerMixin

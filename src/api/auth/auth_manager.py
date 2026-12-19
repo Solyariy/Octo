@@ -86,18 +86,3 @@ class AuthManager:
             )
         access_token = cls.create_access_token(data={"sub": email})
         return Token(access_token=access_token, token_type="bearer")
-
-    @staticmethod
-    async def authenticate_tg_user(tg_id: int, pg_manager: PostgresManager) -> UserInfo:
-        """The Octo user linked to Telegram account `tg_id`; 401 when none is.
-
-        The caller must take `tg_id` from a source Telegram vouches for (a bot update or
-        HMAC-checked Mini App `initData`), never from client input.
-        """
-        user = await pg_manager.get_user_by_tg_id(tg_id=tg_id)
-        if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Telegram account is not linked to a user",
-            )
-        return user

@@ -2,38 +2,42 @@
 
 ## Purpose
 
-- Multi-step flows that combine scrapers, downloads, embedders, parsers and datastores: `OmniPipeline` (post processing behind `POST /process/all`) and `RecipeParseWorker` (recipe jobs behind `/api/recipes`)
+- The use-case layer for every entry point: the API routes now, the Telegram bot next (`docs/telegram-bot-handoff.md`). Every piece of business logic (save, process, search, tasks, recipe jobs, user lookup) lives here, so an entry point only maps its input to one service call and the result or `ServiceError` back to its output
 
 ## Ownership
 
-- `omni_pipeline.py` — `OmniPipeline`: scrape → download → embed → store → finalize for posts already claimed as `IN_PROCESS`; takes the app-scoped embedder from the route (`EmbedderDep`)
-- `recipe_jobs.py` — `RecipeParseWorker`: the single lifespan-owned task (`running()` CM, `wake()`) that runs `recipe_parses` jobs one at a time
+- `container.py` — `OctoServices` (frozen dataclass: `posts`, `search`, `tasks`, `recipes`, `users`, plus the raw `pg_manager`, `aiohttp_client`, `embedder`) and `services_lifespan()`, the async CM that owns every connection and yields it
+- `posts.py` `PostService` (`save`, `process_pending`, `start_task`, `get`) · `search.py` `SearchService` (`search`, `SEARCH_MAX_DEPTH` = 1000) · `tasks.py` `TaskService` (`list_tasks`, `get_detail`, `retry`) · `recipes.py` `RecipeService` (`list_configs`, `queue_parse`, `get_job`) · `users.py` `UserService` (`by_tg_id`, the bot's allowlist)
+- `errors.py` — `ServiceError` → `NotFoundError`, `ConflictError`, `InvalidInputError`, `UnauthorizedError`; `str(error)` is the user-facing message
+- `background.py` — `BackgroundRunner` (`spawn`, `running()` CM that drains for `BACKGROUND_DRAIN_S` = 30 s, then cancels)
+- `omni_pipeline.py` — `OmniPipeline`: scrape → download → embed → store → finalize for posts already claimed as `IN_PROCESS`; built once by `PostService`
+- `recipe_jobs.py` — `RecipeParseWorker`: the single task (`running()` CM, `wake()`) that runs `recipe_parses` jobs one at a time
 - `recipe_webhook.py` — `build_payload`, `sign` (HMAC-SHA256 with `RECIPE_WEBHOOK_SECRET`), `deliver_webhook` (never raises, returns `WebhookOutcome`), header names `X-Octo-Signature` / `X-Octo-Job-Id`
-- `schemas.py` — `PipelineStage`, `EmbeddingItem`, `PostJob` (per-post state), `ProcessingAccepted` (the `/process/all` response model), `RecipeParseAccepted` and `RecipeWebhookPayload` (the webhook body; its fields are the public contract in `docs/recipe-api.md`)
+- `schemas.py` — domain inputs and outputs shared by entry points: `InputPost` (url validated by `LinkScraper.classify_platform`, computed `platform`; also used by `PostgresManager.insert_posts_bulk` and `cli.seeder`), `SearchHit`, `PipelineConfigInfo`, `ProcessingAccepted`, `RecipeParseAccepted`, `RecipeWebhookPayload` (its fields are the public contract in `docs/recipe-api.md`); pipeline internals `PipelineStage`, `EmbeddingItem`, `PostJob`
 
 ## Local Contracts
 
-- Stage order is fixed:
+- Nothing here imports `fastapi`, `starlette` or `src.api`. Services raise only `ServiceError` subclasses for expected failures; each entry point translates them (`src.api.errors` → 404/409/422/401). Keep the messages: they are the HTTP `detail` strings
+- `services_lifespan` enters, in order, Postgres, Qdrant (+ `init_qdrant_collections`), the aiohttp session, the embedder (load in a thread, `unload` on exit), the `BackgroundRunner`, then the `RecipeParseWorker`, so on exit the worker stops and the runner drains before any client closes. It builds one `PostgresManager` and one `QdrantManager` (stateless) and every service shares them. Entry points never build clients, managers or services themselves
+- Background work goes through `BackgroundRunner.spawn`, never FastAPI `BackgroundTasks` or a bare `create_task`: the runner holds strong references and drains at shutdown. `create_task` copies contextvars, so spawned work keeps the caller's `LOG_ID`. A pipeline cut off at the drain deadline leaves its posts `IN_PROCESS`
+- `request_id`s come from `src.utils.order.get_log_id()` inside the service, so each entry point must bind a fresh `LOG_ID` per request or update (the API middleware does)
+- `OmniPipeline` stage order is fixed:
   1. `LinkScraper.scrap_bulk` (built with the pipeline's `pg_manager`). A platform that raised `ScraperStatusError` has its remaining posts fail as `aborted: …` without a request.
   2. `download_and_save_file` into an `aiofiles` `TemporaryDirectory` under `TEMP_DIR_PATH`, deleted after embedding.
-  3. One `asyncio.to_thread` call to the injected `OmniEmbeddingManager.encode_inputs` with every item of every active post.
+  3. One `asyncio.to_thread` call to `OmniEmbeddingManager.encode_inputs` with every item of every active post.
   4. One `QdrantManager.upsert_vectors` into `get_collection(GEMMA2_OMNI)`, each vector stamped with its post's `created_at`.
   5. `PostgresManager.finish_task`: post statuses, per-task outcomes (`stage`, `error`) and the task counts.
-- One vector per item: the caption (`text`, `media_index` 0), every image and every video. Posts with no text and no media fail at `scrape` as `empty_post`
-- Failure is per post: a post stops at its first failed stage (any failed download fails the whole post) and the rest continue. An exception escaping a stage fails every post still active at that stage
-- `run(task_id, posts, user_info)` processes one claimed task. Every claimed post ends `SUCCESS` (vectors stored) or `FAILED` with its failed stage and `_describe`d error (`src.utils.basic.describe_error`: `Type: message`; tenacity `RetryError`s are unwrapped to the last attempt's cause) stored in `task_posts`; `_finalize` runs in `finally`. `run()` never raises, because it runs as a background task
-- Model use is serialised by `src.embedders.locks.EMBED_LOCK`, shared with `GET /search`, so a search waits while a batch encodes. Never build or unload a manager here; never use an `asyncio.Semaphore` (see `db/postgres/AGENTS.md`)
-- Classes log via `LoggerMixin`. Each stage logs `Stage started` / `Stage finished` with `active_posts`, `failed_in_stage` and `duration_ms`. Each failed post logs `Post failed` with `post_id`, `url`, `platform`, `stage` and `reason`. The run ends with a `Pipeline finished` summary. All lines carry the request's `log_id`, which the background task and `to_thread` inherit
-
-- Recipe worker: jobs run strictly one at a time (llama-swap holds one model), never concurrently and never via `BackgroundTasks`. Startup re-queues `IN_PROCESS` jobs (left by a stopped process) and re-sends webhooks still `pending`. Loop: clear the wake event, claim the oldest `PENDING` job, else wait for `wake()` or `RECIPE_WORKER_POLL_S`. Each job runs in a fresh `contextvars.Context`, so it gets its own `log_id`; its logs carry `job_id` and the submitting `request_id`
-- Per job: unless `force`, reuse the latest `SUCCESS` row with the same `shortcode` + `config` + `force_av` (`reused_from` set) → else `prepare_reel` (disk cache; scrapes only a missing reel) → `find_pipeline_config(config).config.build()` (YAML re-read per job, built pipelines cached by kind + models, never unloaded; llama-swap `ttl` does that) → `pipeline.parse` in `asyncio.to_thread`. `recipe is None` ends `FAILED` with `no_recipe`; any exception ends `FAILED` with `describe_error`. Every finished job gets a webhook, success or not
-- Webhooks: POST `RecipeWebhookPayload` JSON, retried on non-2xx, timeouts and connection errors (`RECIPE_WEBHOOK_ATTEMPTS`, exponential backoff); the outcome goes to `webhook_status`/`webhook_attempts`/`webhook_error`. A `failed` delivery is not retried later; callers poll `GET /api/recipes/parse/{job_id}`
+- One vector per item: the caption (`text`, `media_index` 0), every image and every video. Posts with no text and no media fail at `scrape` as `empty_post`. Failure is per post: a post stops at its first failed stage (any failed download fails the whole post); an exception escaping a stage fails every post still active. `run()` never raises; every claimed post ends `SUCCESS` or `FAILED` with its stage and `describe_error` text in `task_posts`
+- Model use is serialised by `src.embedders.locks.EMBED_LOCK`, shared by `OmniPipeline` and `SearchService`. Never build or unload a manager here; never use an `asyncio.Semaphore` (see `db/postgres/AGENTS.md`)
+- Logging via `LoggerMixin`: each pipeline stage logs `Stage started` / `Stage finished` (`active_posts`, `failed_in_stage`, `duration_ms`), each failed post `Post failed`, and the run ends with `Pipeline finished`
+- Recipe worker: jobs run strictly one at a time (llama-swap holds one model). Startup re-queues `IN_PROCESS` jobs and re-sends `pending` webhooks. Each job runs in a fresh `contextvars.Context` with its own `log_id`. Per job: unless `force`, reuse the latest `SUCCESS` row with the same `shortcode` + `config` + `force_av` → else `prepare_reel` → `find_pipeline_config(config).config.build()` (cached by kind + models) → `pipeline.parse` in a thread. `recipe is None` → `FAILED` `no_recipe`; any exception → `FAILED`. Every finished job gets a webhook, retried on non-2xx/timeouts (`RECIPE_WEBHOOK_ATTEMPTS`); a `failed` delivery is not retried later
 
 ## Work Guidance
 
-- New flows go in their own module here with their own stage enum, and get their dependencies injected from the route (managers, `aiohttp` session); never build clients here
+- A new use case is a method on the owning service (or a new `<area>.py` service wired into `OctoServices`), then a thin adapter in each entry point
+- New multi-step flows get their own module with their own stage enum, and take their clients from `services_lifespan`
 
 ## Verification
 
 - Recipe API: set `RECIPE_API_KEY`/`RECIPE_WEBHOOK_SECRET`, `make up` + `make webhook-sink`, then `POST /api/recipes/parse` with `callback_url=http://localhost:9000/octo-webhook`: the sink must print a payload with `signature=valid`, and `GET /api/recipes/parse/{job_id}` must show `webhook_status: delivered`
-- `make up`, `POST /save`, then `POST /process/all` and grep the server log for the returned `log_id` (also the `X-Request-ID` response header): every stage must appear, and `psql` must show no `in_process` rows once `Pipeline finished` is logged
+- `make up`, `POST /save`, then `POST /process/all` and grep the server log for the returned `log_id`: every stage must appear under it, and `psql` must show no `in_process` rows once `Pipeline finished` is logged

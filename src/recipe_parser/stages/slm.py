@@ -6,7 +6,7 @@ runs when. `run_slm` calls `load()` first so a llama-swap model swap counts as l
 
 from time import perf_counter
 
-from src.recipe_parser.models.roles import TextGenerator
+from src.recipe_parser.models_.roles import TextGenerator
 from src.recipe_parser.recipe.heuristics import caption_signal
 from src.recipe_parser.recipe.json_output import RecipeOutputError, parse_recipe
 from src.recipe_parser.recipe.prompts import (

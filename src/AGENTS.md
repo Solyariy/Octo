@@ -6,7 +6,7 @@
 
 ## Ownership
 
-- Owns `main.py` (FastAPI app, `lifespan`, uvicorn entrypoint), `settings.py` (`MainSettings`, `DBSettings`, `LOG_ID`) and `enums.py` (shared `StrEnum`s, e.g. `Platform`; `Platform.YOUTUBE` exists for `ScraperStatusError` only and is not accepted by `/save`)
+- Owns `main.py` (FastAPI app, `lifespan` that publishes `services_lifespan`, error handlers, uvicorn entrypoint), `settings.py` (`MainSettings`, `DBSettings`, `LOG_ID`) and `enums.py` (shared `StrEnum`s, e.g. `Platform`; `Platform.YOUTUBE` exists for `ScraperStatusError` only and is not accepted by `/save`)
 - Owns cross-package conventions listed below; delegates domain detail to `api/`, `db/`, `embedders/`, `link_scrapers/`, `recipe_parser/`, `services/`, `utils/`
 
 ## Local Contracts
@@ -16,15 +16,16 @@
 - Modules are importable from the repository root with no `sys.path` manipulation. No CLI `main()`, `argparse` or `__main__` blocks here except the server entrypoint in `main.py`; hand-run scripts go in `cli/` (see `cli/AGENTS.md`)
 - Configuration comes from pydantic-settings classes reading `.env`; secrets are never hardcoded. `MainSettings` has no defaults for `HF_AUTH_TOKEN`, `SECRET_KEY`, `ALGORITHM` and `ACCESS_TOKEN_EXPIRE_MINUTES`, so importing `src.settings` fails without a `.env` supplying all four. Every `TELEGRAM_*` setting is optional: no `TELEGRAM_BOT_TOKEN` means no bot; `TELEGRAM_API_URL` points at the local Bot API server, and `TELEGRAM_FILES_PATH` is the host path of that server's `/var/lib/telegram-bot-api`, so `getFile` paths are read by replacing that prefix
 - `MODELS_PATH` (default `<repo>/models`) is the only on-disk model cache location; resolve paths through `src.utils.order.get_model_path`. Scratch files go under `TEMP_DIR_PATH` (`<repo>/temp`, gitignored); `INSTAGRAM_TEMP_DIR_PATH` (`temp/instagram`), `THREADS_TEMP_DIR_PATH` (`temp/threads`) and `YOUTUBE_TEMP_DIR_PATH` (`temp/youtube`) are the per-platform scratch subfolders; `RECIPES_TEMP_DIR_PATH` (`temp/recipes`) holds recipe-benchmark media, stage caches and runs
-- `main.py` declares no routes: it includes `src.api.router.main_router` and owns process-wide startup/shutdown
-- `lifespan` is the single owner of every connection. It drives an `AsyncExitStack` so resources unwind in reverse order on any failure — including one raised out of `yield` — and publishes six entries on `app.state`: `postgres_engine`, `postgres_sessionmaker`, `qdrant_client`, `aiohttp_client`, `embedder`, `recipe_worker` (the running `RecipeParseWorker`, entered last so it stops first). Datastore packages must expose an async CM to enter here, never a connected client at import time
+- Layering: entry points (`api/`, the coming Telegram bot) → `services/` (all business logic) → `db/`, `embedders/`, `link_scrapers/`, `recipe_parser/`, `utils/`. Lower layers never import `src.api`; services never import `fastapi`
+- `main.py` declares no routes: it includes `src.api.router.main_router` and calls `src.api.errors.register_error_handlers`
+- `src.services.container.services_lifespan` is the single owner of every connection (an `AsyncExitStack`, unwinding in reverse on any failure, including one raised out of `yield`); `main.py`'s `lifespan` enters it and publishes one entry, `app.state.services` (`OctoServices`). Every other entry point enters the same CM or receives the same `OctoServices`. Datastore packages must expose an async CM to enter there, never a connected client at import time
 - Logging goes through `src.utils.logs`, never `print` or bare `logging`
 - New dependencies must be added to `pyproject.toml`; `transformers>=5.18` (4.x only in `.venv-cosmos`) and `torchcodec` must stay uninstalled (reasons in `embedders/AGENTS.md`); the torchcodec rule binds `recipe_parser/` too. Apple-only packages (mlx-lm, mlx-vlm, mlx-whisper) live in the darwin-marked `mlx` dependency group and are imported lazily
 
 ## Work Guidance
 
-- `embedder` is the one `OmniPipeline.EMBEDDER` (EmbeddingGemma 2) manager, loaded via `asyncio.to_thread` during startup and unloaded on shutdown; startup therefore takes seconds and downloads the model on first boot
-- Async is the default for I/O (asyncpg, SQLAlchemy async, `AsyncQdrantClient`, aiohttp, aiofiles); model loading and inference in `embedders/` is synchronous and blocking, so routes offload it with `asyncio.to_thread`
+- `OctoServices.embedder` is the one `OmniPipeline.EMBEDDER` (EmbeddingGemma 2) manager, loaded via `asyncio.to_thread` during startup and unloaded on shutdown; startup therefore takes seconds and downloads the model on first boot
+- Async is the default for I/O (asyncpg, SQLAlchemy async, `AsyncQdrantClient`, aiohttp, aiofiles); model loading and inference in `embedders/` is synchronous and blocking, so services offload it with `asyncio.to_thread`
 - `src.api.routes.auth` issues JWTs at `POST /auth/token` (via `src.api.auth.auth_manager.AuthManager`); `src.api.auth.dependencies.get_current_user` decodes the bearer token and loads the user, so `CurrentUserDep` routes require a token. The service-to-service `/api/recipes` routes use `X-API-Key` instead (`src.api.auth.api_key`)
 
 ## Verification
@@ -39,5 +40,5 @@
 - `embedders/AGENTS.md` — embedding model registry, backend managers, manual model checks
 - `link_scrapers/AGENTS.md` — resolving social-media URLs (Instagram, Threads; standalone YouTube scraper) to fetchable media
 - `recipe_parser/AGENTS.md` — cooking reel → English recipe JSON (served over HTTP by `services/recipe_jobs.py` + `api/routes/recipes.py`), every model on the GPU PC's llama-swap; layered into `recipe/` (schema, caption gate, prompts, JSON validation), `../models_` (llama-swap client + role wrappers), `stages/`, `pipelines/`, `reels/` (reel cache) and `bench/`, each with its own `AGENTS.md`
-- `services/AGENTS.md` — `OmniPipeline` (post processing behind `POST /process/all` and task retries) and `RecipeParseWorker` + webhook delivery behind `/api/recipes`
+- `services/AGENTS.md` — the use-case layer every entry point calls: `services_lifespan`/`OctoServices`, `PostService`, `SearchService`, `TaskService`, `RecipeService`, `UserService`, `ServiceError`s, `BackgroundRunner`, `OmniPipeline`, `RecipeParseWorker` + webhook delivery
 - `utils/AGENTS.md` — logging, type annotations, download and video helpers

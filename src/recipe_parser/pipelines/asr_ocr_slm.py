@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from src.recipe_parser.models.registry import ParserRole
-from src.recipe_parser.models.roles import FrameReader, TextGenerator, Transcriber
+from src.recipe_parser.models_.registry import ParserRole
+from src.recipe_parser.models_.roles import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.pipelines.base import ParsePipeline
 from src.recipe_parser.recipe.schemas import Evidence, SlmRun
 from src.recipe_parser.stages.media import read_screen, transcribe_video

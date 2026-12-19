@@ -13,7 +13,7 @@
 
 | Area | Fact | Where |
 |---|---|---|
-| Ingestion | `POST /save` stores post urls as `PENDING` → `POST /process/all` claims them as a task → `OmniPipeline.run` in `BackgroundTasks` | `src/api/routes/posts.py`, `src/services/omni_pipeline.py` |
+| Ingestion | `PostService.save` stores post urls as `PENDING` → `PostService.process_pending` claims them as a task → `OmniPipeline.run` on the `BackgroundRunner` (HTTP: `POST /save`, `POST /process/all`) | `src/services/posts.py`, `src/services/omni_pipeline.py` |
 | Pipeline | scrape → download into an `aiofiles` `TemporaryDirectory` under `TEMP_DIR_PATH` → embed → Qdrant upsert → finalize. **The temp dir is deleted after embedding: Octo keeps no media files**, only `posts` rows + vectors | `src/services/omni_pipeline.py` |
 | Embedder | EmbeddingGemma 2 (`GEMMA2_OMNI`, 768-d), text + images + video in one space; queries use `prompt_name="SearchQuery"`; every caller holds `EMBED_LOCK` | `src/embedders/` |
 | Video embedding | `num_frames = min(32, ceil(duration_s))`, chosen with `np.linspace` across the **whole** video, so long videos are fully but sparsely covered (5 min → 32 frames, about 1 per 9 s) | `src/embedders/managers/omni_manager.py`, `src/utils/video.py` |
@@ -22,7 +22,8 @@
 | Postgres | `users(id, email, hashed_password)`; `posts(id, url UNIQUE, platform, status, user_id, created_at)`; plus `tasks`, `task_posts`, `scraper_statuses`, `recipe_parses` | `src/db/postgres/models.py` |
 | Auth | JWT (`POST /auth/token`, `CurrentUserDep`) for user routes; `X-API-Key` for `/api/recipes` | `src/api/auth/` |
 | Platforms | `Platform.THREADS`, `INSTAGRAM`; `YOUTUBE` scraper-only; `# TELEGRAM = "telegram"` is a commented-out todo | `src/enums.py` |
-| Background-task pattern | `RecipeParseWorker` is a single task owned by the lifespan (`running()` CM, `wake()`), entered in `src.main`'s `AsyncExitStack` and published on `app.state` | `src/services/recipe_jobs.py`, `src/main.py` |
+| Service layer (2026-12-19) | All business logic sits in `src/services/`, independent of FastAPI: `services_lifespan()` yields `OctoServices` (`posts`, `search`, `tasks`, `recipes`, `users`); methods raise `ServiceError`s (`NotFound`, `Conflict`, `InvalidInput`, `Unauthorized`); background work goes through `BackgroundRunner`. `src.main` publishes it as `app.state.services` | `src/services/container.py`, `src/services/AGENTS.md` |
+| Background-task pattern | `RecipeParseWorker` is a single task owned by `services_lifespan` (`running()` CM, `wake()`) | `src/services/recipe_jobs.py` |
 | Paths | `MODELS_PATH`, `TEMP_DIR_PATH` (+ per-platform subfolders) in `MainSettings`; no lasting media folder exists | `src/settings.py` |
 
 Telegram platform facts (general knowledge, not re-checked against current Telegram docs this session):
@@ -53,7 +54,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 ## 4. What to add to Octo (proposed work list)
 
 **Data (Alembic revision under `alembic/versions/<year>/<month>/`)**
-- Done (revision `bc73ed48363e`): `users.tg_id BIGINT UNIQUE NULL` + `users.username` (Telegram @username, display only). The bot's allowlist is "has a linked user": `AuthManager.authenticate_tg_user(tg_id)` returns the user or raises 401. Link with `make admin args="--email ... --password ... --tg-id ... --username ..."`. The user's own id is `746566675` (@Solyanchikk).
+- Done (revision `bc73ed48363e`): `users.tg_id BIGINT UNIQUE NULL` + `users.username` (Telegram @username, display only). The bot's allowlist is "has a linked user": `OctoServices.users.by_tg_id(tg_id)` returns the user or raises `UnauthorizedError`. Link with `make admin args="--email ... --password ... --tg-id ... --username ..."`. The user's own id is `746566675` (@Solyanchikk).
 - `media_files`: `id`, `post_id FK`, `media_index`, `modality`, `storage` (`local`/`gdrive`), `storage_key` (path or Drive file id), `mime_type`, `size_bytes`, `width`, `height`, `duration_s`, `thumb_key`, `telegram_file_unique_id`, `created_at`.
 - Uncomment `Platform.TELEGRAM`; decide whether `/save` (`InputPost`) should keep rejecting it (it should: uploads don't come through `/save`).
 
@@ -65,7 +66,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 **Code**
 - `src/storage/`: `MediaStorage` protocol (`save`, `open`/`path`, `delete`, `url_for`), `LocalStorage`; thumbnails via Pillow (images) and PyAV, which is already used, for a video frame.
 - `OmniPipeline`: for `platform=telegram`, skip scrape and download and embed from stored files; for social posts, optionally move downloads into storage before the temp dir is cleaned (D6).
-- `src/services/telegram_bot.py` (or a `src/telegram/` package): aiogram 3 dispatcher entered in the lifespan `AsyncExitStack`, published on `app.state`.
+- `src/telegram/` package (an entry point next to `src/api/`, not a service): aiogram 3 dispatcher entered in `src.main`'s lifespan with the same `OctoServices`; handlers bind a fresh `LOG_ID` per update, call service methods (`posts.save` + `posts.process_pending`, `search.search`, `tasks.*`) and turn `ServiceError`s into replies.
 
   | Input | Action |
   |---|---|
@@ -74,7 +75,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
   | plain text | embed + search → reply with `sendMediaGroup` of the top hits + an "Open gallery" Mini App button |
   | `/gallery` | Mini App button |
   | anyone not linked | ignore silently |
-- Auth: `TelegramUserDep` that checks Mini App `initData` (HMAC, `auth_date` freshness) and loads the user, next to `CurrentUserDep`.
+- Auth: `TelegramUserDep` that checks Mini App `initData` (HMAC, `auth_date` freshness) and loads the user through `UserService.by_tg_id`, next to `CurrentUserDep`.
 - Routes: `GET /media` (paged gallery, filters by sender/date/modality), `GET /media/{id}` (`FileResponse`, so Range requests work for video seeking), `GET /media/{id}/thumb`; search reuses `/search` logic.
 - Mini App front end: one static page (thumbnail grid, filters, full view, `<video>` player, search box), served by FastAPI.
 
@@ -99,6 +100,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - [ ] Telegram branch in `OmniPipeline`
 - [x] Local Bot API server on the Mac (compose `telegram-bot-api`; `make up` starts it)
 - [x] `logOut` from the cloud Bot API (2026-12-19)
+- [x] Service layer: business logic moved out of the API routes into `src/services/` (2026-12-19)
 - [ ] Bot in the lifespan: upload, link and text-search handlers, allowlist, album debounce
 - [ ] `TelegramUserDep` + `/media` routes + Mini App page; expose via Tailscale Funnel or Cloudflare Tunnel
 - [ ] `GDriveStorage` (OAuth) + background sync

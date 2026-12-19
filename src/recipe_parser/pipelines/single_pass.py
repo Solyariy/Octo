@@ -6,8 +6,8 @@ hears the speech and reads the frames itself. `Evidence` keeps only the caption.
 
 from pathlib import Path
 
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
-from src.recipe_parser.models.roles import TextGenerator
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_.roles import TextGenerator
 from src.recipe_parser.pipelines.base import ParsePipeline
 from src.recipe_parser.recipe.schemas import Evidence, SlmRun
 from src.recipe_parser.stages.media import media_parts

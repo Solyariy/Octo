@@ -15,7 +15,7 @@
 ## Local Contracts
 
 - Settings: `QDRANT_URL`, `QDRANT_PREFER_GRPC`, `QDRANT_API_KEY`, `QDRANT_TIMEOUT`, `QDRANT_POOL_SIZE`, `QDRANT_CHECK_COMPATIBILITY` in `db_settings`. Storage is bind-mounted to `./qdrant_data`
-- `QdrantManager` takes an already-built `AsyncQdrantClient`: the app passes the one from `app.state`
+- `QdrantManager` takes an already-built `AsyncQdrantClient`: `services_lifespan` (`src.services.container`) passes the app-scoped one
 - `qdrant_client_lifespan()` is app-scoped — never enter it inside a request. `AsyncQdrantClient` is not itself an async context manager, which is why the wrapper exists
 - `QDRANT_COLLECTIONS` is keyed by `EmbeddersEnum` (look one up with `get_collection`), and each collection is sized from `member.get_dim()` — never a literal
 - `RegisteredCollection` must stay a `StrEnum`: a `(str, Enum)` member stringifies as `RegisteredCollection.MEMBER` on Python 3.12+ and the client then creates and queries a collection under that name

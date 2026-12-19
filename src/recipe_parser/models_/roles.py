@@ -12,8 +12,8 @@ from typing import Self
 import numpy as np
 from PIL import Image
 
-from src.recipe_parser.models import llama_swap
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_ import llama_swap
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
 from src.recipe_parser.recipe.prompts import ASR_LANGUAGES, OCR_PROMPT, Message
 from src.utils.audio import SPEECH_SAMPLE_RATE
 from src.utils.logs import LoggerMixin

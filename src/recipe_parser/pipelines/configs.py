@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
 from src.recipe_parser.pipelines.asr_ocr_slm import AsrOcrSlmPipeline
 from src.recipe_parser.pipelines.base import ParsePipeline, PipelineConfig
 from src.recipe_parser.pipelines.single_pass import SinglePassPipeline

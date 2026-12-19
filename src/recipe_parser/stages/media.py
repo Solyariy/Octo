@@ -8,8 +8,8 @@ import re
 from pathlib import Path
 from time import perf_counter
 
-from src.recipe_parser.models import llama_swap
-from src.recipe_parser.models.roles import FrameReader, Transcriber
+from src.recipe_parser.models_ import llama_swap
+from src.recipe_parser.models_.roles import FrameReader, Transcriber
 from src.utils.audio import SPEECH_SAMPLE_RATE, load_audio
 from src.utils.video import sample_keyframes
 

@@ -7,7 +7,7 @@ import statistics
 from pathlib import Path
 
 from src.recipe_parser.bench.runner import BenchRun, ReelResult
-from src.recipe_parser.models.registry import ParserRole
+from src.recipe_parser.models_.registry import ParserRole
 from src.recipe_parser.pipelines import PIPELINES
 from src.settings import main_settings
 from src.utils.order import get_datetime_utc

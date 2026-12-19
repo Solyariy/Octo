@@ -1,0 +1,93 @@
+"""`OctoServices` and `services_lifespan`: every connection and use-case service, for any entry
+point (the FastAPI app now, the Telegram bot next).
+
+`services_lifespan` is the single owner of every connection. It drives an `AsyncExitStack`, so
+resources unwind in reverse order on any failure, including one raised out of `yield`: a
+failure part-way through startup cannot leak an already-created client.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
+
+import aiohttp
+
+from src.db.postgres.init_db import postgres_lifespan
+from src.db.postgres.manager import PostgresManager
+from src.db.qdrant.init_db import init_qdrant_collections, qdrant_client_lifespan
+from src.db.qdrant.manager import QdrantManager
+from src.embedders.factory import get_embedding_manager
+from src.embedders.managers.omni_manager import OmniEmbeddingManager
+from src.services.background import BackgroundRunner
+from src.services.omni_pipeline import OmniPipeline
+from src.services.posts import PostService
+from src.services.recipe_jobs import RecipeParseWorker
+from src.services.recipes import RecipeService
+from src.services.search import SearchService
+from src.services.tasks import TaskService
+from src.services.users import UserService
+from src.utils.logs import Logger
+
+
+@dataclass(frozen=True)
+class OctoServices:
+    """App-scoped services; each method is one use case and raises only `ServiceError`s."""
+
+    posts: PostService
+    search: SearchService
+    tasks: TaskService
+    recipes: RecipeService
+    users: UserService
+    # Raw clients, for entry points that need them directly (e.g. downloading Telegram files).
+    pg_manager: PostgresManager
+    aiohttp_client: aiohttp.ClientSession
+    embedder: OmniEmbeddingManager
+
+
+@asynccontextmanager
+async def services_lifespan() -> AsyncIterator[OctoServices]:
+    async with AsyncExitStack() as stack:
+        _, session_factory = await stack.enter_async_context(postgres_lifespan())
+        qdrant_client = await stack.enter_async_context(qdrant_client_lifespan())
+        await init_qdrant_collections(qdrant_client)
+        aiohttp_client = await stack.enter_async_context(aiohttp.ClientSession())
+
+        # Loaded once and shared by the pipeline and search; downloads on first boot.
+        embedder = get_embedding_manager(OmniPipeline.EMBEDDER)
+        stack.callback(embedder.unload)
+        await asyncio.to_thread(embedder.load_model)
+        Logger.info("Embedder loaded", embedder=OmniPipeline.EMBEDDER.value)
+
+        # Managers are stateless wrappers over the shared connections: one of each is enough.
+        pg_manager = PostgresManager(session_factory)
+        qdrant_manager = QdrantManager(qdrant_client)
+
+        # Both stop before the clients and the embedder above (the stack unwinds in reverse):
+        # the runner drains pipeline runs, the worker cancels the running recipe job.
+        runner = await stack.enter_async_context(BackgroundRunner().running())
+        recipe_worker = await stack.enter_async_context(
+            RecipeParseWorker(pg_manager, aiohttp_client).running(),
+        )
+
+        posts = PostService(
+            pg_manager=pg_manager,
+            qdrant_manager=qdrant_manager,
+            aiohttp_client=aiohttp_client,
+            embedder=embedder,
+            runner=runner,
+        )
+        yield OctoServices(
+            posts=posts,
+            search=SearchService(
+                pg_manager=pg_manager,
+                qdrant_manager=qdrant_manager,
+                embedder=embedder,
+            ),
+            tasks=TaskService(pg_manager=pg_manager, posts=posts),
+            recipes=RecipeService(pg_manager=pg_manager, worker=recipe_worker),
+            users=UserService(pg_manager=pg_manager),
+            pg_manager=pg_manager,
+            aiohttp_client=aiohttp_client,
+            embedder=embedder,
+        )

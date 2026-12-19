@@ -14,7 +14,7 @@ from src.link_scrapers.settings import instagram_settings, threads_settings
 from src.utils.logs import LoggerMixin
 
 if TYPE_CHECKING:
-    # Runtime import would cycle: postgres.manager -> api.requests -> this module.
+    # Runtime import would cycle: postgres.manager -> services.schemas -> this module.
     from src.db.postgres.manager import PostgresManager
 
 # The platform answered, so the request itself got through; the post is the problem.

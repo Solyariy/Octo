@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from src.recipe_parser.bench.stage_cache import read_cache, write_cache
-from src.recipe_parser.models.registry import ParserModelsEnum, ParserRole
-from src.recipe_parser.models.roles import FrameReader, TextGenerator, Transcriber
+from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole
+from src.recipe_parser.models_.roles import FrameReader, TextGenerator, Transcriber
 from src.recipe_parser.pipelines import PIPELINES, PipelineConfig
 from src.recipe_parser.recipe.schemas import Evidence, ParsePath, Recipe, SlmRun
 from src.recipe_parser.reels.store import Reel

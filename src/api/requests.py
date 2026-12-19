@@ -1,27 +1,11 @@
-"""Request bodies: what clients send. What the API sends back is in `responses.py`."""
+"""HTTP-only request bodies. Domain inputs shared with other entry points (`InputPost`) live in
+`src.services.schemas`; what the API sends back is in `responses.py`."""
 
 from pydantic import AnyHttpUrl, BaseModel, Field, computed_field, field_validator
 
 from src.enums import Platform
 from src.link_scrapers.manager import LinkScraper
 from src.link_scrapers.scrapers.instagram_common import extract_shortcode
-
-
-class InputPost(BaseModel):
-    url: str
-
-    @field_validator("url")
-    @classmethod
-    def _supported_platform(cls, url: str) -> str:
-        # UnsupportedLinkError is a ValueError, so FastAPI answers 422 naming the url.
-        url = url.strip()
-        LinkScraper.classify_platform(url)
-        return url
-
-    @computed_field
-    @property
-    def platform(self) -> Platform:
-        return LinkScraper.classify_platform(self.url)
 
 
 class RecipeParseRequest(BaseModel):

@@ -20,7 +20,7 @@ class UserPostgres(Base):
     )
     email: Mapped[str] = mapped_column(unique=True)
     hashed_password: Mapped[str]
-    # Telegram account linked to this user (`AuthManager.authenticate_tg_user`); ids pass int32.
+    # Telegram account linked to this user (`UserService.by_tg_id`); ids pass int32.
     tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     # Telegram @username at link time, for display only; it can change, `tg_id` never does.
     username: Mapped[str | None]

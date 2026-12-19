@@ -5,8 +5,8 @@ Names are `<kind prefix>-<slm>`: `asr-ocr-*` is `AsrOcrSlmPipeline`. `SinglePass
 yet, so it is not registered here.
 """
 
-from src.recipe_parser.models.registry import ParserModelsEnum as M
-from src.recipe_parser.models.registry import ParserRole
+from src.recipe_parser.models_.registry import ParserModelsEnum as M
+from src.recipe_parser.models_.registry import ParserRole
 from src.recipe_parser.pipelines.asr_ocr_slm import AsrOcrSlmPipeline
 from src.recipe_parser.pipelines.base import ParsePipeline, PipelineConfig
 
