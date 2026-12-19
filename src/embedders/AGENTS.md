@@ -12,7 +12,7 @@
 - `locks.py` — `EMBED_LOCK`, the `threading.Lock` every caller holds while using the shared app-scoped embedder
 - `managers/base.py` — `BaseEmbeddingManager`, the backend-agnostic lifecycle (`load_model`/`encode_text`/`encode_image`/`encode_video`/`unload`/context manager)
 - `managers/hf_manager.py` — `GeneralEmbeddingManager`, the sentence-transformers backend
-- `managers/omni_manager.py` — `OmniEmbeddingManager(GeneralEmbeddingManager)`, the multimodal sentence-transformers backend for EmbeddingGemma 2: `encode_inputs` takes `(Modality, text-or-path)` pairs and returns one row per input
+- `managers/omni_manager.py` — `OmniEmbeddingManager(GeneralEmbeddingManager)`, the multimodal sentence-transformers backend for EmbeddingGemma 2: `encode_inputs` takes `(Modality, text-or-path)` pairs and returns one row per input; images open through `src.utils.media.open_image`, so HEIC works
 - `managers/cosmos_manager.py` — `CosmosEmbeddingManager`, the `trust_remote_code` `AutoModel` + `AutoProcessor` backend for Cosmos-Embed1
 
 ## Local Contracts

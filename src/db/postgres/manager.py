@@ -2,12 +2,12 @@ import uuid
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.services.schemas import InputPost
 from src.db.postgres.models import (
+    MediaFilePostgres,
     PostPostgres,
     RecipeParsePostgres,
     ScraperStatusPostgres,
@@ -16,6 +16,7 @@ from src.db.postgres.models import (
     UserPostgres,
 )
 from src.db.postgres.schemas import (
+    MediaFile,
     Post,
     PostIdUrl,
     RecipeParseJob,
@@ -25,8 +26,9 @@ from src.db.postgres.schemas import (
     TaskPost,
     UserInfo,
 )
-from src.enums import Platform, ProcessingStatus, WebhookStatus
+from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
 from src.recipe_parser.recipe.schemas import ParseResult
+from src.services.schemas import InputPost
 from src.utils.annotations import StrUUID
 from src.utils.logs import LoggerMixin
 
@@ -439,6 +441,71 @@ class PostgresManager(LoggerMixin):
         stmt = select(PostPostgres.id, PostPostgres.url).where(PostPostgres.id.in_(ids))
         res = await self.__exec(stmt, commit=False)
         return [PostIdUrl.model_validate(r) for r in res.all()]
+
+    # --- media_files: stored originals + thumbnails, written by `MediaService` ---
+
+    async def upsert_media_file(
+        self,
+        post_id: UUID,
+        modality: Modality,
+        media_index: int,
+        storage: StorageBackend,
+        storage_key: str,
+        size_bytes: int,
+        mime_type: str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        duration_s: float | None = None,
+        thumb_key: str | None = None,
+        telegram_file_unique_id: str | None = None,
+    ) -> MediaFile:
+        """Insert, or replace every stored field of the post's existing (modality, media_index)."""
+        fields = {
+            "storage": storage,
+            "storage_key": storage_key,
+            "size_bytes": size_bytes,
+            "mime_type": mime_type,
+            "width": width,
+            "height": height,
+            "duration_s": duration_s,
+            "thumb_key": thumb_key,
+            "telegram_file_unique_id": telegram_file_unique_id,
+        }
+        stmt = (
+            insert(MediaFilePostgres)
+            .values(
+                post_id=post_id,
+                modality=modality,
+                media_index=media_index,
+                **fields,
+            )
+            .on_conflict_do_update(
+                constraint="media_files_post_id_modality_media_index_key",
+                set_=fields,
+            )
+            .returning(MediaFilePostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return MediaFile.model_validate(res.scalar_one())
+
+    async def get_media_files_by_post(self, post_id: StrUUID) -> list[MediaFile]:
+        stmt = (
+            select(MediaFilePostgres)
+            .where(MediaFilePostgres.post_id == post_id)
+            .order_by(MediaFilePostgres.modality, MediaFilePostgres.media_index)
+        )
+        res = await self.__exec(stmt, commit=False)
+        return [MediaFile.model_validate(row) for row in res.scalars()]
+
+    async def delete_media_files_by_post(self, post_id: StrUUID) -> list[MediaFile]:
+        """Delete the post's rows and return them, so the caller can remove the stored objects."""
+        stmt = (
+            delete(MediaFilePostgres)
+            .where(MediaFilePostgres.post_id == post_id)
+            .returning(MediaFilePostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return [MediaFile.model_validate(row) for row in res.scalars()]
 
     async def upsert_scraper_status(
         self,

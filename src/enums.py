@@ -9,8 +9,11 @@ class Platform(StrEnum):
     # scraper only: named by `ScraperStatusError`, not accepted by `/save`
     YOUTUBE = "youtube"
 
+    # Telegram bot uploads (`telegram://<file_unique_id>` urls); never classified from a link,
+    # so `/save` rejects it
+    TELEGRAM = "telegram"
+
     # todo
-    # TELEGRAM = "telegram"
     # TIKTOK = "tiktok"
 
 
@@ -31,3 +34,10 @@ class WebhookStatus(StrEnum):
     PENDING = "pending"
     DELIVERED = "delivered"
     FAILED = "failed"
+
+
+class StorageBackend(StrEnum):
+    """Where a `media_files` row's bytes live (`storage_key` is a path or a Drive file id)."""
+
+    LOCAL = "local"
+    GDRIVE = "gdrive"

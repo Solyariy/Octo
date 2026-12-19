@@ -4,9 +4,10 @@ temp/
 .pi/
 .idea
 qdrant_data
+media_data
 models/
 .venv-cosmos/
-
+legacy_gcs
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

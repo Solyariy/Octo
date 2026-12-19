@@ -10,3 +10,5 @@ __pycache__
 README.md
 docker-compose.yml
 telegram_data
+media_data
+legacy_gcs

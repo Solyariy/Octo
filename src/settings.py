@@ -76,5 +76,8 @@ class DBSettings(BaseSettings):
     # compose restarts Postgres out from under pooled connections.
     POSTGRES_POOL_PRE_PING: bool = True
 
+    # Lasting media store (obstore `LocalStore` root, `src/db/storage`); never under `temp/`.
+    MEDIA_DIR_PATH: Path = main_settings.ROOT_PATH / "media_data"
+
 
 db_settings = DBSettings()

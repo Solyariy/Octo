@@ -8,6 +8,7 @@ from PIL import Image
 
 from src.embedders.managers.hf_manager import GeneralEmbeddingManager
 from src.enums import Modality
+from src.utils.media import open_image
 from src.utils.video import sample_frames, video_duration
 
 OmniInput = tuple[Modality, str | Path]
@@ -66,7 +67,7 @@ class OmniEmbeddingManager(GeneralEmbeddingManager):
         self.load_model()
         pil_images = []
         for path in images:
-            with Image.open(path) as image:
+            with open_image(path) as image:  # HEIC too (pillow-heif opener)
                 pil_images.append(image.convert("RGB"))
         return self._encode([{"image": image} for image in pil_images], **kwargs)
 

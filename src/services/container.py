@@ -17,9 +17,12 @@ from src.db.postgres.init_db import postgres_lifespan
 from src.db.postgres.manager import PostgresManager
 from src.db.qdrant.init_db import init_qdrant_collections, qdrant_client_lifespan
 from src.db.qdrant.manager import QdrantManager
+from src.db.storage.init_db import media_store_lifespan
+from src.db.storage.manager import StorageManager
 from src.embedders.factory import get_embedding_manager
 from src.embedders.managers.omni_manager import OmniEmbeddingManager
 from src.services.background import BackgroundRunner
+from src.services.media import MediaService
 from src.services.omni_pipeline import OmniPipeline
 from src.services.posts import PostService
 from src.services.recipe_jobs import RecipeParseWorker
@@ -39,6 +42,7 @@ class OctoServices:
     tasks: TaskService
     recipes: RecipeService
     users: UserService
+    media: MediaService
     # Raw clients, for entry points that need them directly (e.g. downloading Telegram files).
     pg_manager: PostgresManager
     aiohttp_client: aiohttp.ClientSession
@@ -52,6 +56,7 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
         qdrant_client = await stack.enter_async_context(qdrant_client_lifespan())
         await init_qdrant_collections(qdrant_client)
         aiohttp_client = await stack.enter_async_context(aiohttp.ClientSession())
+        media_store = await stack.enter_async_context(media_store_lifespan())
 
         # Loaded once and shared by the pipeline and search; downloads on first boot.
         embedder = get_embedding_manager(OmniPipeline.EMBEDDER)
@@ -62,6 +67,7 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
         # Managers are stateless wrappers over the shared connections: one of each is enough.
         pg_manager = PostgresManager(session_factory)
         qdrant_manager = QdrantManager(qdrant_client)
+        storage_manager = StorageManager(media_store)
 
         # Both stop before the clients and the embedder above (the stack unwinds in reverse):
         # the runner drains pipeline runs, the worker cancels the running recipe job.
@@ -87,6 +93,7 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
             tasks=TaskService(pg_manager=pg_manager, posts=posts),
             recipes=RecipeService(pg_manager=pg_manager, worker=recipe_worker),
             users=UserService(pg_manager=pg_manager),
+            media=MediaService(pg_manager=pg_manager, storage=storage_manager),
             pg_manager=pg_manager,
             aiohttp_client=aiohttp_client,
             embedder=embedder,

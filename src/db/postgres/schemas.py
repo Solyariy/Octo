@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from src.enums import Platform, ProcessingStatus, WebhookStatus
+from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
 from src.recipe_parser.recipe.schemas import ParseResult, Recipe
 
 
@@ -77,6 +77,27 @@ class ScraperStatus(BaseModel):
     platform: Platform
     last_request_status: ProcessingStatus
     updated_at: datetime
+
+
+class MediaFile(BaseModel):
+    """A `media_files` row: one stored image or video of a post."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    post_id: UUID
+    media_index: int
+    modality: Modality
+    storage: StorageBackend
+    storage_key: str
+    mime_type: str | None
+    size_bytes: int
+    width: int | None
+    height: int | None
+    duration_s: float | None
+    thumb_key: str | None
+    telegram_file_unique_id: str | None
+    created_at: datetime
 
 
 class RecipeParseJob(BaseModel):

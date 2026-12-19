@@ -1,13 +1,13 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, ForeignKey, Text, func
+from sqlalchemy import BigInteger, ForeignKey, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.postgres.init_db import Base
-from src.enums import Platform, ProcessingStatus, WebhookStatus
+from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
 
 
 class UserPostgres(Base):
@@ -41,6 +41,53 @@ class PostPostgres(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("users.id"),
     )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MediaFilePostgres(Base):
+    """One stored image or video of a post, kept after embedding; never deleted with temp files."""
+
+    __tablename__ = "media_files"
+    __table_args__ = (
+        UniqueConstraint(
+            "post_id",
+            "modality",
+            "media_index",
+            name="media_files_post_id_modality_media_index_key",
+        ),
+        UniqueConstraint(
+            "storage",
+            "storage_key",
+            name="media_files_storage_storage_key_key",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    # Lookups by post use the leading column of the (post_id, modality, media_index) key.
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("posts.id", ondelete="CASCADE"),
+    )
+    # Position among the post's items of this modality, numbered as `OmniPipeline` and the
+    # Qdrant payload do; ordering and display only, search never maps through it.
+    media_index: Mapped[int]
+    modality: Mapped[Modality]
+    storage: Mapped[StorageBackend] = mapped_column(default=StorageBackend.LOCAL)
+    # `LocalStorage`: path relative to `MEDIA_DIR_PATH`; `GDriveStorage`: Drive file id.
+    storage_key: Mapped[str] = mapped_column(Text)
+    mime_type: Mapped[str | None]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    duration_s: Mapped[float | None]
+    # Thumbnail key in the same storage; None until one is made.
+    thumb_key: Mapped[str | None] = mapped_column(Text)
+    # Set for Telegram uploads only: stable across resends, so duplicates can be found.
+    telegram_file_unique_id: Mapped[str | None] = mapped_column(index=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

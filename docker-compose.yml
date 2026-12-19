@@ -11,6 +11,7 @@ services:
       - TELEGRAM_FILES_PATH=/app/telegram_data
     volumes:
       - ./telegram_data:/app/telegram_data
+      - ./media_data:/app/media_data
     depends_on:
       qdrant:
         condition: service_started

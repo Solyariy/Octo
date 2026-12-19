@@ -5,8 +5,32 @@ import numpy as np
 from PIL import Image
 
 
+def frame_rotation(frame: av.VideoFrame) -> int:
+    """Display rotation in degrees (FFmpeg sign: negative = turn clockwise to show upright).
+
+    Phones store portrait clips as landscape frames plus this rotation; decoders ignore it.
+    """
+    return int(frame.rotation or 0)
+
+
+def upright_array(frame: av.VideoFrame) -> np.ndarray:
+    """The frame as an upright RGB HWC uint8 array."""
+    array = frame.to_ndarray(format="rgb24")
+    turns = frame_rotation(frame) // 90 % 4
+    # `np.rot90` turns counter-clockwise for positive k, which matches FFmpeg's sign.
+    return np.ascontiguousarray(np.rot90(array, k=turns)) if turns else array
+
+
+def upright_image(frame: av.VideoFrame) -> Image.Image:
+    """The frame as an upright PIL image."""
+    image = frame.to_image()
+    rotation = frame_rotation(frame)
+    # PIL rotates counter-clockwise for positive angles, which matches FFmpeg's sign.
+    return image.rotate(rotation, expand=True) if rotation % 360 else image
+
+
 def sample_frames(path: Path | str, num_frames: int) -> np.ndarray:
-    """Return `num_frames` evenly spaced RGB frames as a THWC uint8 array.
+    """Return `num_frames` evenly spaced upright RGB frames as a THWC uint8 array.
 
     Decoding goes through PyAV, which bundles its own FFmpeg: `decord` has no
     macOS wheels and `torchcodec` needs matching system FFmpeg libraries.
@@ -38,7 +62,7 @@ def sample_frames(path: Path | str, num_frames: int) -> np.ndarray:
         decoded: dict[int, np.ndarray] = {}
         for index, frame in enumerate(container.decode(stream)):
             if index in needed:
-                decoded[index] = frame.to_ndarray(format="rgb24")
+                decoded[index] = upright_array(frame)
             if index >= last:
                 break
 
@@ -55,7 +79,7 @@ def sample_keyframes(
     max_frames: int = 60,
     diff_threshold: float = 6.0,
 ) -> list[Image.Image]:
-    """Sample frames at `fps` and drop near-duplicates of the last kept frame.
+    """Sample upright frames at `fps` and drop near-duplicates of the last kept frame.
 
     Similarity is the mean absolute difference of 64x64 grayscale thumbnails (0-255 scale),
     so a static text overlay is kept once. At most `max_frames` frames are returned, spread
@@ -76,7 +100,7 @@ def sample_keyframes(
             if ts + 1e-6 < next_ts:
                 continue
             next_ts = ts + 1.0 / fps
-            candidates.append(frame.to_image())
+            candidates.append(upright_image(frame))
 
     if not candidates:
         raise RuntimeError(f"No decodable frames in {path}")
