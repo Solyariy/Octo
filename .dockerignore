@@ -9,3 +9,4 @@ __pycache__
 .dockerignore
 README.md
 docker-compose.yml
+telegram_data

@@ -1,12 +1,13 @@
 # Telegram Bot + Media Storage: Handoff
 
-*Date: 2026-12-18 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: design only, no code written yet*
+*Date: 2026-12-18, updated 2026-12-19 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings and local Bot API server done; no bot code yet*
 
 ## 1. Where things stand
 
 - **The idea (from the user):** a Telegram bot for **two users** (the user and one other person). It accepts **images and videos**, stores them (MVP: on the Mac's disk, later Google Drive), and gives a way to browse them ("custom widgets", meaning a Telegram Mini App). The bot is **an extra entry point to Octo**, not a separate app: Octo already processes media, social links and RAG search.
 - **Host:** the user plans to run it on a spare MacBook set up as an always-on server (no sleep, SSH, Tailscale for remote access).
-- **Nothing has been built yet.** Every design point in §3 is a proposal unless marked *confirmed*.
+- **Built so far (2026-12-19):** bot **@octo_save_bot** created; `TELEGRAM_*` settings in `MainSettings` (all optional); the `telegram-bot-api` compose service runs in `--local` mode on `127.0.0.1:8081`, its files bind-mounted to `./telegram_data`, and `getMe` works through it. Every other design point in §3 is a proposal unless marked *confirmed*.
+- **Cloud Bot API logged out (2026-12-19):** `logOut` was called on `api.telegram.org`, so updates reach only the local server. Never call `api.telegram.org` with the bot token again: any call logs the bot back in there (allowed again 10 minutes after `logOut`). A token rotated with `/revoke` only goes into `.env` and through `localhost:8081`.
 
 ## 2. Key facts about current Octo (read from the repo on 2026-12-18)
 
@@ -42,23 +43,24 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 | D5 | Add lasting media storage behind a `MediaStorage` interface (`LocalStorage` now, `GDriveStorage` later) and a `media_files` table | proposed | Uploads have no url to re-fetch; the gallery needs originals and thumbnails |
 | D6 | Also keep media downloaded for social-link posts in the same storage | proposed (open option) | Lets the gallery show them and honours the "never re-scrape" preference in root `AGENTS.md` |
 | D7 | One album (`media_group_id`) = one post with several `media_index` items | proposed | Matches Octo's post → media items model; needs a short debounce |
-| D8 | Use a local Bot API server from the start | proposed | Phone videos often pass 20 MB |
+| D8 | Use a local Bot API server from the start | **done** (compose `telegram-bot-api`, `--local`) | Phone videos often pass 20 MB |
+| D11 | Libraries: **separate + shared view**. Each post keeps the sender's `user_id`; the gallery and search can show both linked users' items by filtering Qdrant on `user_id` with `MatchAny` over the linked users. No `libraries` table | **confirmed** by user | Ownership stays per user, both can browse everything, no schema change to `posts` or the Qdrant payload |
 | D9 | Mini App served by Octo's FastAPI, exposed via Tailscale Funnel or Cloudflare Tunnel; no router port-forwarding | proposed | HTTPS without opening the home network |
 | D10 | Drive: OAuth user credentials; possibly Drive as a backup copy, with local disk staying the serving store | proposed | Service accounts can't store files in a personal Drive; local serving keeps the gallery fast |
 
-**Open, blocks the schema:** do the two users get **separate libraries** or **one shared library**? Octo currently scopes every post and search to one `user_id`, so separate libraries work as-is. A shared one needs a `library`/`space` concept on `posts` and in the Qdrant payload (`PAYLOAD_INDEXES`), with search filtering by space instead of `user_id`.
+**Open:** how a user picks own vs both in the gallery and bot search (a toggle, or both by default); the set of "linked users" is every user with `tg_id` set.
 
 ## 4. What to add to Octo (proposed work list)
 
 **Data (Alembic revision under `alembic/versions/<year>/<month>/`)**
-- `users.telegram_user_id: BIGINT UNIQUE NULL`. The bot's allowlist is "has a linked user"; link with a CLI (`cli.postgres` extension or a new `cli.telegram_link`).
+- Done (revision `bc73ed48363e`): `users.tg_id BIGINT UNIQUE NULL` + `users.username` (Telegram @username, display only). The bot's allowlist is "has a linked user": `AuthManager.authenticate_tg_user(tg_id)` returns the user or raises 401. Link with `make admin args="--email ... --password ... --tg-id ... --username ..."`. The user's own id is `746566675` (@Solyanchikk).
 - `media_files`: `id`, `post_id FK`, `media_index`, `modality`, `storage` (`local`/`gdrive`), `storage_key` (path or Drive file id), `mime_type`, `size_bytes`, `width`, `height`, `duration_s`, `thumb_key`, `telegram_file_unique_id`, `created_at`.
 - Uncomment `Platform.TELEGRAM`; decide whether `/save` (`InputPost`) should keep rejecting it (it should: uploads don't come through `/save`).
-- If a shared library: a `libraries` table + `posts.library_id` + a Qdrant payload field and index.
 
 **Settings (`MainSettings`)**
-- `MEDIA_DIR_PATH` (outside `temp/`; layout `<MEDIA_DIR_PATH>/<user_or_library>/<YYYY-MM>/<post_id>_<media_index>.<ext>`, thumbs alongside).
-- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_URL` (local Bot API server), `TELEGRAM_MINIAPP_URL`. Later `GDRIVE_*`.
+- `MEDIA_DIR_PATH` (outside `temp/`; layout `<MEDIA_DIR_PATH>/<user_id>/<YYYY-MM>/<post_id>_<media_index>.<ext>`, thumbs alongside).
+- Done: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_URL`, `TELEGRAM_FILES_PATH` (host side of the server's `/var/lib/telegram-bot-api`; `getFile` returns container paths, so swap that prefix), `TELEGRAM_API_ID`/`TELEGRAM_API_HASH` (read only by the compose service). To add: `TELEGRAM_MINIAPP_URL`, later `GDRIVE_*`.
+- In `--local` mode the server never deletes downloaded files: the bot moves each file into `MediaStorage` (or deletes it after copying).
 
 **Code**
 - `src/storage/`: `MediaStorage` protocol (`save`, `open`/`path`, `delete`, `url_for`), `LocalStorage`; thumbnails via Pillow (images) and PyAV, which is already used, for a video frame.
@@ -89,15 +91,17 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 
 ## 6. Next steps
 
-- [ ] Decide: separate vs shared library (blocks the migration)
+- [x] Decide: separate vs shared library → separate + shared view (D11)
 - [ ] Decide D3–D10 (accept or change)
-- [ ] Alembic revision: `users.telegram_user_id`, `media_files`, `Platform.TELEGRAM` (+ library tables if shared)
+- [x] Alembic revision: `users.tg_id` + `users.username`, `AuthManager.authenticate_tg_user`
+- [ ] Alembic revision: `media_files`, `Platform.TELEGRAM`
 - [ ] `src/storage/` with `LocalStorage` + thumbnails; `MEDIA_DIR_PATH`
 - [ ] Telegram branch in `OmniPipeline`
-- [ ] Local Bot API server on the Mac (launchd or Docker)
+- [x] Local Bot API server on the Mac (compose `telegram-bot-api`; `make up` starts it)
+- [x] `logOut` from the cloud Bot API (2026-12-19)
 - [ ] Bot in the lifespan: upload, link and text-search handlers, allowlist, album debounce
 - [ ] `TelegramUserDep` + `/media` routes + Mini App page; expose via Tailscale Funnel or Cloudflare Tunnel
 - [ ] `GDriveStorage` (OAuth) + background sync
 - [ ] DOX pass: new `AGENTS.md` files, root index, Postman
 
-*Sources: repo files read on 2026-12-18 (paths in §2); the user's own description of the bot idea; Telegram/Drive limits are from general knowledge and should be checked against current docs before building. Everything in §3–§4 not marked confirmed is a proposal from the planning chat.*
+*Sources: repo files read on 2026-12-18 (paths in §2); local-server setup checked on 2026-12-19 (`getMe` over `http://localhost:8081`, container started with `--local`); the user's own description of the bot idea; Telegram/Drive limits are from general knowledge and should be checked against current docs before building. Everything in §3–§4 not marked confirmed is a proposal from the planning chat.*

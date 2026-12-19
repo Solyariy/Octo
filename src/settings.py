@@ -39,6 +39,17 @@ class MainSettings(BaseSettings):
         BeforeValidator(lambda v: timedelta(minutes=int(v)) if str(v).isdigit() else v),
     ]
 
+    # Telegram bot (@BotFather token); unset keeps the bot off.
+    TELEGRAM_BOT_TOKEN: SecretStr | None = None
+    # Local Bot API server (compose `telegram-bot-api`, `--local` mode: no 20 MB download cap).
+    TELEGRAM_API_URL: str = "http://localhost:8081"
+    # Host side of the server's `/var/lib/telegram-bot-api` bind mount: `getFile` returns paths
+    # under that container dir, read from here instead.
+    TELEGRAM_FILES_PATH: Path = ROOT_PATH / "telegram_data"
+    # my.telegram.org app credentials; only the local Bot API server uses them (compose reads `.env`).
+    TELEGRAM_API_ID: int | None = None
+    TELEGRAM_API_HASH: SecretStr | None = None
+
 
 main_settings = MainSettings()
 

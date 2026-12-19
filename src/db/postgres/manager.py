@@ -76,19 +76,36 @@ class PostgresManager(LoggerMixin):
         user = UserInfo.model_validate(user)
         return user
 
+    async def get_user_by_tg_id(self, tg_id: int) -> UserInfo | None:
+        """The user linked to this Telegram account, or None when none is."""
+        stmt = select(UserPostgres).where(UserPostgres.tg_id == tg_id)
+        res = await self.__exec(stmt, commit=False)
+        user = res.scalar_one_or_none()
+        return UserInfo.model_validate(user) if user is not None else None
+
     async def get_user_for_auth(self, user_email: str) -> UserPostgres:
         stmt = select(UserPostgres).where(UserPostgres.email == user_email)
         res = await self.__exec(stmt, commit=False)
         user = res.scalar_one()
         return user
 
-    async def upsert_user(self, email: str, hashed_password: str) -> UserInfo:
+    async def upsert_user(
+        self,
+        email: str,
+        hashed_password: str,
+        tg_id: int | None = None,
+        username: str | None = None,
+    ) -> UserInfo:
+        """Insert or reset the password; `tg_id`/`username` are written only when given."""
+        tg_fields = {
+            k: v for k, v in {"tg_id": tg_id, "username": username}.items() if v is not None
+        }
         stmt = (
             insert(UserPostgres)
-            .values(email=email, hashed_password=hashed_password)
+            .values(email=email, hashed_password=hashed_password, **tg_fields)
             .on_conflict_do_update(
                 index_elements=[UserPostgres.email],
-                set_={"hashed_password": hashed_password},
+                set_={"hashed_password": hashed_password, **tg_fields},
             )
             .returning(UserPostgres)
         )

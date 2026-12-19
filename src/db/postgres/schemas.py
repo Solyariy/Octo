@@ -12,6 +12,8 @@ class UserInfo(BaseModel):
 
     id: UUID
     email: str
+    tg_id: int | None = None
+    username: str | None = None
 
 
 class PostIdUrl(BaseModel):

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Text, func
+from sqlalchemy import BigInteger, ForeignKey, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -20,6 +20,10 @@ class UserPostgres(Base):
     )
     email: Mapped[str] = mapped_column(unique=True)
     hashed_password: Mapped[str]
+    # Telegram account linked to this user (`AuthManager.authenticate_tg_user`); ids pass int32.
+    tg_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    # Telegram @username at link time, for display only; it can change, `tg_id` never does.
+    username: Mapped[str | None]
 
 
 class PostPostgres(Base):
