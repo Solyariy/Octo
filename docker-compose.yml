@@ -52,8 +52,10 @@ services:
     restart: unless-stopped
 
   # Local Bot API server: `--local` mode lifts the 20 MB getFile cap (2 GB) and hands back
-  # file paths under /var/lib/telegram-bot-api (host: ./telegram_data). Credentials come
-  # from `.env` through compose interpolation (nothing else is passed in); port is localhost-only.
+  # file paths under /var/lib/telegram-bot-api/<token>. The server hardcodes the token as that
+  # folder's name, so only the folder's contents are mounted to ./telegram_data and the token never
+  # becomes a host path. Credentials come from `.env` through compose interpolation (nothing else
+  # is passed in); port is localhost-only.
   telegram-bot-api:
     image: aiogram/telegram-bot-api:latest
     container_name: telegram-bot-api
@@ -64,8 +66,18 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     volumes:
-      - ./telegram_data:/var/lib/telegram-bot-api
+      # Server queues (tqueue/webhooks binlogs); a named volume, so the nested mount point below
+      # (named after the token) is not created on the host either.
+      - telegram-bot-api-data:/var/lib/telegram-bot-api
+      - type: bind
+        source: ./telegram_data
+        target: /var/lib/telegram-bot-api/${TELEGRAM_BOT_TOKEN:-no-token}
+        bind:
+          # Keep false: it makes compose use the mount API, which accepts the token's `:`.
+          # `make up` creates ./telegram_data.
+          create_host_path: false
     restart: unless-stopped
 
 volumes:
   pgdata:
+  telegram-bot-api-data:

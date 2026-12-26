@@ -8,6 +8,7 @@ help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-15s %s\n", $$1, $$2}'
 
 up: ## Start postgres + qdrant + telegram-bot-api detached, then run the API locally on :8000
+	@mkdir -p telegram_data
 	$(COMPOSE) up --detach --wait postgres qdrant telegram-bot-api
 	uv run python -m src.main
 

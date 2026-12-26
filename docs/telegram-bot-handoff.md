@@ -1,6 +1,6 @@
 # Telegram Bot + Media Storage: Handoff
 
-*Date: 2026-12-18, updated 2026-12-19 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings, local Bot API server, `users.tg_id`, `media_files` and the storage layer done; no bot code yet*
+*Date: 2026-12-18, updated 2026-12-19 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings, local Bot API server, `users.tg_id`, `media_files` and the storage layer done; bot code: only the upload demo `../src/telegram/bot.py`, not wired into Octo*
 
 ## 1. Where things stand
 
@@ -60,7 +60,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 
 **Settings (`MainSettings`)**
 - Done: `db_settings.MEDIA_DIR_PATH` (`<repo>/media_data`, compose mount `./media_data:/app/media_data`). Keys: `media/<user_id>/<YYYY-MM>/<post_id>_<modality>_<media_index:02d><ext>`, thumbnails at the same path under `thumbs/` as `.jpg` (`src/db/storage/models.py`).
-- Done: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_URL`, `TELEGRAM_FILES_PATH` (host side of the server's `/var/lib/telegram-bot-api`; `getFile` returns container paths, so swap that prefix), `TELEGRAM_API_ID`/`TELEGRAM_API_HASH` (read only by the compose service). To add: `TELEGRAM_MINIAPP_URL`, later `GDRIVE_*`.
+- Done: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_URL`, `TELEGRAM_FILES_PATH` (host side of the server's `/var/lib/telegram-bot-api/<token>`; `getFile` returns container paths, so swap that whole prefix: aiogram `SimpleFilesPathWrapper(server_path=Path("/var/lib/telegram-bot-api") / <token>, local_path=TELEGRAM_FILES_PATH)`), `TELEGRAM_API_ID`/`TELEGRAM_API_HASH` (read only by the compose service). To add: `TELEGRAM_MINIAPP_URL`, later `GDRIVE_*`.
 - In `--local` mode the server never deletes downloaded files: the bot calls `MediaService.store(..., remove_source=True)`, which deletes the `./telegram_data` copy once the row is committed.
 
 **Code**
@@ -90,7 +90,8 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - The Mini App URL must be public, but the media routes must still reject anything without valid `initData` (or JWT).
 - Media can arrive as `message.document` (sent "as File") with a `video/*` or `image/*` mime type; the 309 MB test video did, and the server stored it under `documents/`, not `videos/`.
 - `getFile` returns only after the local server has downloaded the file (18 s for 309 MB): reply first, then download in the background.
-- Every `getFile` path contains the bot token (`/var/lib/telegram-bot-api/<token>/...`): never log or reply with it.
+- The Bot API server hardcodes the token as its data folder's name. Compose mounts only that folder's contents to `./telegram_data`, so host paths are token-free, but every raw `getFile` path still contains it (`/var/lib/telegram-bot-api/<token>/...`): never log or reply with one, only the mapped host path.
+- After a token rotation, empty `./telegram_data` (it holds the old token's session) and recreate the `telegram-bot-api` container: the mount target is built from `TELEGRAM_BOT_TOKEN`.
 - Laptop as server: if FileVault is on, nothing starts after a power cut until it is unlocked; plan for that or accept it.
 
 ## 6. Next steps
