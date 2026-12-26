@@ -8,7 +8,7 @@ from aiogram.types import InlineKeyboardMarkup, ReplyParameters
 
 from src.db.postgres.schemas import TaskPost, TelegramSource, UserInfo
 from src.enums import ProcessingStatus
-from src.services.tasks import TaskService
+from src.services.use_cases.tasks import TaskService
 from src.telegram import texts
 from src.telegram.keyboards import retry_keyboard
 from src.utils.logs import LoggerMixin

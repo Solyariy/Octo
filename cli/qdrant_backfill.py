@@ -8,7 +8,7 @@ from src.db.postgres.manager import PostgresManager
 from src.db.qdrant.init_db import init_qdrant_collections, qdrant_client_lifespan
 from src.db.qdrant.models import get_collection
 from src.enums import ProcessingStatus
-from src.services.omni_pipeline import OmniPipeline
+from src.services.pipelines.omni import OmniPipeline
 
 
 async def backfill(*, dry_run: bool) -> int:

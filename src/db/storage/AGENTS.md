@@ -19,7 +19,7 @@
 - `put` never moves or deletes its source; removing the source is the caller's choice (`MediaService.store(remove_source=True)`)
 - `LocalStore` rejects put `attributes` (`NotImplementedError`), so `put` sends `Content-Type` (`src.utils.media.guess_mime`) only to remote stores
 - Missing objects raise the builtin `FileNotFoundError` from `LocalStore` and `obstore.exceptions.NotFoundError` from remote stores; catch both (`_MISSING`), never match on message text
-- The manager raises on failure and never returns `None`; `src.services.media.MediaService` is its only caller
+- The manager raises on failure and never returns `None`; `src.services.use_cases.media.MediaService` is its only caller
 - `legacy_gcs/` at the repo root (gitignored, never imported) is the user's obstore `GCSStore` code from another project: reuse its link builder and credential settings when a GCS backend is added here; not its TTL bucket registry (bare `create_task`)
 
 ## Work Guidance

@@ -14,7 +14,7 @@ import hmac
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from src.services.recipe_webhook import JOB_ID_HEADER, SIGNATURE_HEADER, sign
+from src.recipe_module.recipe_webhook import JOB_ID_HEADER, SIGNATURE_HEADER, sign
 
 
 def _handler(reply_status: int) -> type[BaseHTTPRequestHandler]:

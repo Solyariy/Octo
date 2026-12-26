@@ -9,7 +9,7 @@
 - `health.py` — `health_router`: `GET /health` (no auth)
 - `auth.py` — `auth_router` (prefix `/auth`): `POST /auth/token` (OAuth2 password form → `Token`, no auth), `GET /auth/users/me/` (JWT)
 - `posts.py` — `posts_router`, in lifecycle order: `POST /save`, `POST /process/all`, `GET /posts/{post_id}` (JWT)
-- `search.py` — `search_router`: `GET /search` (JWT); the depth cap `SEARCH_MAX_DEPTH` lives in `src.services.search`
+- `search.py` — `search_router`: `GET /search` (JWT); the depth cap `SEARCH_MAX_DEPTH` lives in `src.services.use_cases.search`
 - `tasks.py` — `tasks_router` (prefix `/api/tasks`): `GET /api/tasks`, `GET /api/tasks/{task_id}`, `POST /api/tasks/{task_id}/retry` (JWT)
 - `recipes.py` — `recipes_router` (prefix `/api/recipes`, router-level `ApiKeyDep`): `GET /configs`, `POST /parse`, `GET /parse/{job_id}`; caller contract in `docs/recipe-api.md`
 

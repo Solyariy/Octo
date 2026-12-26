@@ -1,12 +1,12 @@
 # Current State: Recipe Parser and GPU PC
 
-*Updated: 2026-12-03. Module contracts live in `src/recipe_parser/AGENTS.md`, CLI usage in `cli/AGENTS.md`, and PC commands in the global `ssh-pc` skill.*
+*Updated: 2026-12-03. Module contracts live in `../src/recipe_module`, CLI usage in `cli/AGENTS.md`, and PC commands in the global `ssh-pc` skill.*
 
 ## 1. Status
 
 | Area | State |
 |---|---|
-| Recipe parser | Remote only: every model (Whisper ASR, Qwen3.5-2B OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `src/recipe_parser/pipelines/` (`asr-ocr-*`, plus `single-pass` on the omni `gemma4-12b` via `make run name=single`, not yet run; ASR + SLM pipeline planned). Runs from the CLI and over HTTP: `/api/recipes` queues jobs that a single worker parses and delivers by webhook to the caller (the DRF recipe app); contract in `recipe-api.md`. Not used by `OmniPipeline` |
+| Recipe parser | Remote only: every model (Whisper ASR, Qwen3.5-2B OCR, SLM) runs on the PC's llama-swap; the Mac only scrapes and sends requests. Pipelines live in `../src/recipe_module` (`asr-ocr-*`, plus `single-pass` on the omni `gemma4-12b` via `make run name=single`, not yet run; ASR + SLM pipeline planned). Runs from the CLI and over HTTP: `/api/recipes` queues jobs that a single worker parses and delivers by webhook to the caller (the DRF recipe app); contract in `recipe-api.md`. Not used by `OmniPipeline` |
 | Benchmark results | Stored on the Mac in `temp/recipes/runs/`. Valid runs: `20261116T210634Z`, `20261116T220913Z` (old local-backend pipelines, removed since). Ignore `20261116T202411Z` (validation bug, mostly empty recipes). No benchmark run of the remote-only `asr-ocr-*` pipelines yet |
 | GPU PC | Serves every parser model through llama-swap at `http://192.168.31.49:8080` (LAN). **Octo is not installed there** |
 | Recipe model choice | Recommended below, not yet wired into a production path |
@@ -66,7 +66,7 @@ Per-model ASR, OCR and SLM results, recommendations and limits are in `docs/mode
 - [ ] Add more reels, especially Ukrainian speech and on-screen-only recipes. Keep `Dfkc1b-ofqG` as the stress reel.
 - [ ] Benchmark the remote `asr-ocr-*` pipelines (`cli.recipe_bench run`) and compare with the old local runs.
 - [ ] Clean up OCR output: drop fillers such as "There is no text visible in this video frame.", `none`, `N/A`.
-- [ ] Build the planned pipelines in `src/recipe_parser/pipelines/`: ASR + SLM (no OCR), and a single visual model (Qwen3.5 on keyframes + caption; Qwen3-VL-8B as the comparison).
+- [ ] Build the planned pipelines in `../src/recipe_module`: ASR + SLM (no OCR), and a single visual model (Qwen3.5 on keyframes + caption; Qwen3-VL-8B as the comparison).
 - [ ] Tune `GATE_THRESHOLD`, `KEYFRAME_FPS`, `MAX_KEYFRAMES` and the keyframe difference threshold from results.
 - [x] Expose the pipelines over the API (`/api/recipes`, webhook delivery; 2026-12-03). Not yet run end to end against Postgres and the PC.
 - [ ] Implement the webhook receiver in the DRF app (`recipe-api.md` has a snippet).

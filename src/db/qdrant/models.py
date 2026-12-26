@@ -22,8 +22,8 @@ class QdrantCollection(BaseModel):
 
 
 def _cosine_collection(
-    name: RegisteredCollection,
-    embedder: EmbeddersEnum,
+        name: RegisteredCollection,
+        embedder: EmbeddersEnum,
 ) -> QdrantCollection:
     return QdrantCollection(
         collection_name=name,

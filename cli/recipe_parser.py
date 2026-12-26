@@ -18,9 +18,9 @@ from pathlib import Path
 
 import aiohttp
 
-from src.recipe_parser.models_.registry import ParserModelsEnum, ParserRole, models_for
-from src.recipe_parser.pipelines import DEFAULT_PIPELINE, PIPELINES
-from src.recipe_parser.reels.store import Reel, prepare_reel
+from src.recipe_module.models_.registry import ParserModelsEnum, ParserRole, models_for
+from src.recipe_module.pipelines import DEFAULT_PIPELINE, PIPELINES
+from src.recipe_module.reels.store import Reel, prepare_reel
 
 
 async def _resolve(target: str) -> Reel:

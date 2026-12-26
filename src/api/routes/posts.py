@@ -1,7 +1,7 @@
 """The caller's posts, in lifecycle order: store urls, process every pending one, read one back.
 
 `POST /save` → `POST /process/all` (claims them as a task) → `GET /posts/{post_id}`. User JWT.
-The logic lives in `src.services.posts.PostService`.
+The logic lives in `src.services.use_cases.posts.PostService`.
 """
 
 from typing import Annotated

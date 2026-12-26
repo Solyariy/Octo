@@ -8,7 +8,7 @@ from aiogram.enums import ChatType
 from aiogram.types import CallbackQuery, Message
 
 from src.services.errors import ServiceError, UnauthorizedError
-from src.services.users import UserService
+from src.services.use_cases.users import UserService
 from src.settings import LOG_ID
 from src.telegram import texts
 from src.utils.logs import LoggerMixin

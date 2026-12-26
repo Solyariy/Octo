@@ -1,6 +1,6 @@
 # Telegram Bot + Media Storage: Handoff
 
-*Date: 2026-12-18, updated 2026-12-26 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: uploads, albums, links and per-file retry work (`../src/telegram/`, `../src/services/uploads.py`); search in the bot, shared view, Mini App and remote copy not started*
+*Date: 2026-12-18, updated 2026-12-26 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: uploads, albums, links and per-file retry work (`src/telegram/`, `src/services/use_cases/uploads.py`); search in the bot, shared view, Mini App and remote copy not started*
 
 ## 1. Where things stand
 
@@ -13,8 +13,8 @@
 
 | Area | Fact | Where |
 |---|---|---|
-| Ingestion | `PostService.save` stores post urls as `PENDING` → `PostService.process_pending` claims them as a task → `OmniPipeline.run` on the `BackgroundRunner` (HTTP: `POST /save`, `POST /process/all`) | `src/services/posts.py`, `src/services/omni_pipeline.py` |
-| Pipeline | Storage first (2026-12-26): `LinkLoader` scrapes, downloads and stores a post's caption and media (`posts.text`, `media_files`, then `posts.loaded_at`), then `OmniPipeline` embeds from the stored files → Qdrant upsert → finalize. Loaded posts skip loading on retry; tasks cut off by a stop resume at startup | `src/services/omni_pipeline.py`, `src/services/link_loader.py` |
+| Ingestion | `PostService.save` stores post urls as `PENDING` → `PostService.process_pending` claims them as a task → `OmniPipeline.run` on the `BackgroundRunner` (HTTP: `POST /save`, `POST /process/all`) | `src/services/use_cases/posts.py`, `src/services/pipelines/omni.py` |
+| Pipeline | Storage first (2026-12-26): `LinkLoader` scrapes, downloads and stores a post's caption and media (`posts.text`, `media_files`, then `posts.loaded_at`), then `OmniPipeline` embeds from the stored files → Qdrant upsert → finalize. Loaded posts skip loading on retry; tasks cut off by a stop resume at startup | `src/services/pipelines/omni.py`, `src/services/pipelines/loaders/link.py` |
 | Embedder | EmbeddingGemma 2 (`GEMMA2_OMNI`, 768-d), text + images + video in one space; queries use `prompt_name="SearchQuery"`; every caller holds `EMBED_LOCK` | `src/embedders/` |
 | Video embedding | `num_frames = min(32, ceil(duration_s))`, chosen with `np.linspace` across the **whole** video, so long videos are fully but sparsely covered (5 min → 32 frames, about 1 per 9 s) | `src/embedders/managers/omni_manager.py`, `src/utils/video.py` |
 | Search | `GET /search?q=` → Qdrant grouped by `post_id`, always filtered by `user_id` → posts hydrated from Postgres | `src/api/routes/search.py`, `src/db/qdrant/manager.py` |
@@ -22,8 +22,8 @@
 | Postgres | `users(id, email, hashed_password)`; `posts(id, url, platform, status, user_id, text, loaded_at, created_at)`, unique `(user_id, url)`; plus `tasks`, `task_posts`, `scraper_statuses`, `recipe_parses` | `src/db/postgres/models.py` |
 | Auth | JWT (`POST /auth/token`, `CurrentUserDep`) for user routes; `X-API-Key` for `/api/recipes` | `src/api/auth/` |
 | Platforms | `Platform.THREADS`, `INSTAGRAM`; `YOUTUBE` scraper-only; `TELEGRAM` for bot uploads (2026-12-19), rejected by `/save` | `src/enums.py` |
-| Service layer (2026-12-19) | All business logic sits in `src/services/`, independent of FastAPI: `services_lifespan()` yields `OctoServices` (`posts`, `search`, `tasks`, `recipes`, `users`); methods raise `ServiceError`s (`NotFound`, `Conflict`, `InvalidInput`, `Unauthorized`); background work goes through `BackgroundRunner`. `src.main` publishes it as `app.state.services` | `src/services/container.py`, `src/services/AGENTS.md` |
-| Background-task pattern | `RecipeParseWorker` is a single task owned by `services_lifespan` (`running()` CM, `wake()`) | `src/services/recipe_jobs.py` |
+| Service layer (2026-12-19) | All business logic sits in `src/services/`, independent of FastAPI: `services_lifespan()` yields `OctoServices` (`posts`, `search`, `tasks`, `recipes`, `users`); methods raise `ServiceError`s (`NotFound`, `Conflict`, `InvalidInput`, `Unauthorized`); background work goes through `BackgroundRunner`. `src.main` publishes it as `app.state.services` | `src/services/lifespan.py`, `src/services/AGENTS.md` |
+| Background-task pattern | `RecipeParseWorker` is a single task owned by `services_lifespan` (`running()` CM, `wake()`) | `../src/recipe_module/recipe_jobs.py` |
 | Paths | `MODELS_PATH`, `TEMP_DIR_PATH` (+ per-platform subfolders) in `MainSettings`; lasting media in `db_settings.MEDIA_DIR_PATH` | `src/settings.py` |
 
 Telegram platform facts (general knowledge, not re-checked against current Telegram docs this session):
@@ -67,7 +67,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - In `--local` mode the server never deletes downloaded files: the bot calls `MediaService.store(..., remove_source=True)`, which deletes the `./telegram_data` copy once the row is committed.
 
 **Code**
-- Done (2026-12-19): `src/db/storage/` (`StorageManager` over obstore `LocalStore`), `src/utils/media.py` (probe, 480 px JPEG thumbnails via Pillow/PyAV with EXIF and video display rotation applied, HEIC via `pillow-heif`), `src/services/media.py` `MediaService` (`OctoServices.media`). Storing writes a full second copy (324 MB used for a 324 MB file, measured 2026-12-26), so the Telegram copy must be removed.
+- Done (2026-12-19): `src/db/storage/` (`StorageManager` over obstore `LocalStore`), `src/utils/media.py` (probe, 480 px JPEG thumbnails via Pillow/PyAV with EXIF and video display rotation applied, HEIC via `pillow-heif`), `src/services/use_cases/media.py` `MediaService` (`OctoServices.media`). Storing writes a full second copy (324 MB used for a 324 MB file, measured 2026-12-26), so the Telegram copy must be removed.
 - Done (2026-12-26): `TelegramLoader`, `UploadService` and the `Bot` client in `src/services/` (contracts in its `AGENTS.md`).
 - Done (revision `1c08e096ebbf`): `posts.source_data` (JSON: per item `file_id`, `file_unique_id`, `message_id`, modality, mime type; never returned by the API) and `posts.media_group_id` (indexed, null for links and single files).
 - `src/telegram/` package (contracts in its `AGENTS.md`): the media and link rows are done; plain text gets the help reply until search is built.

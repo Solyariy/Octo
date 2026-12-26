@@ -19,8 +19,8 @@ from pathlib import Path
 
 import aiohttp
 
-from src.recipe_parser.pipelines.configs import DEFAULT_CONFIGS_PATH, find_pipeline_config
-from src.recipe_parser.reels.store import Reel, prepare_reel, read_urls
+from src.recipe_module.pipelines.configs import DEFAULT_CONFIGS_PATH, find_pipeline_config
+from src.recipe_module.reels.store import Reel, prepare_reel, read_urls
 from src.settings import main_settings
 
 

@@ -32,9 +32,9 @@ class LinkScraper(LoggerMixin):
     """
 
     def __init__(
-        self,
-        aiohttp_client: aiohttp.ClientSession,
-        pg_manager: "PostgresManager | None" = None,
+            self,
+            aiohttp_client: aiohttp.ClientSession,
+            pg_manager: "PostgresManager | None" = None,
     ):
         self.aiohttp_client = aiohttp_client
         self.pg_manager = pg_manager
@@ -93,10 +93,10 @@ class LinkScraper(LoggerMixin):
         return results
 
     async def _scrap_platform_batch(
-        self,
-        platform: Platform,
-        batch: list[tuple[int, str]],
-        results: list,
+            self,
+            platform: Platform,
+            batch: list[tuple[int, str]],
+            results: list,
     ) -> None:
         for position, (index, url) in enumerate(batch):
             try:
@@ -120,9 +120,9 @@ class LinkScraper(LoggerMixin):
                 results[index] = e
 
     async def _record_status(
-        self,
-        platform: Platform,
-        status: ProcessingStatus,
+            self,
+            platform: Platform,
+            status: ProcessingStatus,
     ) -> None:
         """Upsert `scraper_statuses`; a DB failure is logged and never masks the scrape result."""
         if self.pg_manager is None:

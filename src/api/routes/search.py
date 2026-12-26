@@ -1,6 +1,6 @@
 """`GET /search`: semantic search over the caller's processed posts (user JWT).
 
-The logic lives in `src.services.search.SearchService`; this route maps query params to it.
+The logic lives in `src.services.use_cases.search.SearchService`; this route maps query params to it.
 """
 
 from typing import Annotated

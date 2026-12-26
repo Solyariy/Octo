@@ -19,7 +19,7 @@
 - `src.main`'s lifespan order is fixed: build `OctoBot` (subscribes) → `posts.resume_interrupted()` → `bot.running()`. Resumed tasks are then reported, and new ones are never taken for interrupted ones
 - Handlers send the status message, make one `services.uploads` call and return. They never download, wait for processing, or touch `db/`; the outcome comes only from `OutcomeReporter`, which also covers retries over HTTP and restarts
 - A message is safe once its post is inserted. Before that (at most `ALBUM_WAIT_S` for an album) a killed process loses it; a normal stop waits for running handlers
-- The `Bot` client belongs to `services_lifespan` (`src.services.telegram_client`), always on the local Bot API server. Never call `api.telegram.org`, never log or send a raw `getFile` path (it contains the token)
+- The `Bot` client belongs to `services_lifespan` (`src.services.runtime.telegram_client`), always on the local Bot API server. Never call `api.telegram.org`, never log or send a raw `getFile` path (it contains the token)
 - One poller per token: never run two instances of the app
 - Replies are English, in `texts.py` only, and never show internal errors
 

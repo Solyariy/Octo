@@ -9,11 +9,11 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from src.db.postgres.manager import PostgresManager
-from src.services.container import OctoServices
-from src.services.posts import PostService
-from src.services.recipes import RecipeService
-from src.services.search import SearchService
-from src.services.tasks import TaskService
+from src.services.lifespan import OctoServices
+from src.services.use_cases.posts import PostService
+from src.services.use_cases.recipes import RecipeService
+from src.services.use_cases.search import SearchService
+from src.services.use_cases.tasks import TaskService
 
 
 async def get_services(request: Request) -> OctoServices:

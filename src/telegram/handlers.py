@@ -10,8 +10,8 @@ from pydantic import ValidationError
 
 from src.db.postgres.schemas import TelegramSource, UserInfo
 from src.enums import ProcessingStatus
-from src.services.container import OctoServices
 from src.services.errors import ConflictError
+from src.services.lifespan import OctoServices
 from src.services.schemas import InputPost, UploadResult, UploadState
 from src.telegram import texts
 from src.telegram.albums import AlbumCollector

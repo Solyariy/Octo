@@ -221,9 +221,9 @@ def parse_post(shortcode: str, post: dict) -> ThreadsPost:
 
 
 async def download_media(
-    post: ThreadsPost,
-    directory: Path,
-    session: aiohttp.ClientSession,
+        post: ThreadsPost,
+        directory: Path,
+        session: aiohttp.ClientSession,
 ):
     directory.mkdir(parents=True, exist_ok=True)
     for index, item in enumerate(post.media, start=1):
@@ -244,8 +244,8 @@ async def download_media(
 
 
 async def fetch_post(
-    url_or_code: str,
-    session: aiohttp.ClientSession,
+        url_or_code: str,
+        session: aiohttp.ClientSession,
 ) -> ThreadsPost:
     shortcode = await resolve_shortcode(url_or_code, session)
     html = await fetch_post_html(shortcode, session=session)

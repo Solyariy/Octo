@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from aiogram import Dispatcher
 from aiogram.exceptions import TelegramUnauthorizedError
 
-from src.services.container import OctoServices
+from src.services.lifespan import OctoServices
 from src.settings import main_settings
 from src.telegram.albums import AlbumCollector
 from src.telegram.handlers import build_router

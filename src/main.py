@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from src.api.errors import register_error_handlers
 from src.api.middleware import trace_requests
 from src.api.router import main_router
-from src.services.container import services_lifespan
+from src.services.lifespan import services_lifespan
 from src.telegram.bot import OctoBot
 
 

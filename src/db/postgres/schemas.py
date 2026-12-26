@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
-from src.recipe_parser.recipe.schemas import ParseResult, Recipe
+from src.recipe_module.recipe.schemas import ParseResult, Recipe
 
 
 class UserInfo(BaseModel):

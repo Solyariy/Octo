@@ -2,7 +2,7 @@
 
 Parsing takes 30 s to minutes, so `POST /parse` only queues a job: `RecipeParseWorker` runs it
 and POSTs a `RecipeWebhookPayload` to the job's `callback_url`. `GET /parse/{job_id}` is the
-polling fallback for a lost webhook. The logic lives in `src.services.recipes.RecipeService`.
+polling fallback for a lost webhook. The logic lives in `src.services.use_cases.recipes.RecipeService`.
 """
 
 from uuid import UUID

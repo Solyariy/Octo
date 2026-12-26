@@ -51,8 +51,8 @@ async def init_qdrant_collections(client: AsyncQdrantClient) -> None:
 
 
 async def _ensure_collection(
-    client: AsyncQdrantClient,
-    collection: QdrantCollection,
+        client: AsyncQdrantClient,
+        collection: QdrantCollection,
 ) -> None:
     if not await client.collection_exists(collection.collection_name):
         try:
@@ -85,8 +85,8 @@ async def _ensure_collection(
 
 
 async def _ensure_payload_indexes(
-    client: AsyncQdrantClient,
-    collection: QdrantCollection,
+        client: AsyncQdrantClient,
+        collection: QdrantCollection,
 ) -> None:
     """Create every `PAYLOAD_INDEXES` entry the collection lacks; additive, never drops one.
 
@@ -120,8 +120,8 @@ async def _ensure_payload_indexes(
 
 
 async def _assert_collection_matches(
-    client: AsyncQdrantClient,
-    collection: QdrantCollection,
+        client: AsyncQdrantClient,
+        collection: QdrantCollection,
 ) -> None:
     info = await client.get_collection(collection.collection_name)
     actual = info.config.params.vectors

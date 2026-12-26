@@ -4,7 +4,7 @@
 
 ## Focus
 
-- Octo is focused on scraping recipes and parsing them with SLMs into the English `Recipe` JSON (`src/recipe_parser/recipe/schemas.py`).
+- Octo is focused on scraping recipes and parsing them with SLMs into the English `Recipe` JSON (`../src/recipe_module`).
 - **Current scope:** Instagram reels only. Other sources (Threads, YouTube, links) are out of scope until reels work.
 
 ## Target variables
@@ -23,5 +23,5 @@ Every pipeline (ASR + OCR + SLM combination) and every new model entry is judged
 
 ## Current state
 
-- `src/recipe_parser/bench/` (run through `cli.recipe_bench`) already runs pipelines over the reels in `seeds/seed_urls_recipies.txt` and records stage timings. It is the starting point for step 2.
+- `../src/recipe_module` (run through `cli.recipe_bench`) already runs pipelines over the reels in `seeds/seed_urls_recipies.txt` and records stage timings. It is the starting point for step 2.
 - q does not exist yet: quality in `docs/models-benchmarks.md` was reviewed by hand, and there are no reference recipes.

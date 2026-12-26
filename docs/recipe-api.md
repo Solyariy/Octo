@@ -1,6 +1,6 @@
 # Recipe API: integrating another service
 
-*Contract for callers of `/api/recipes` (e.g. the DRF recipe app). Code: `src/api/routes/recipes.py`, `src/services/recipe_jobs.py`, `src/services/recipe_webhook.py`.*
+*Contract for callers of `/api/recipes` (e.g. the DRF recipe app). Code: `src/api/routes/recipes.py`, `../src/recipe_module/recipe_jobs.py`, `../src/recipe_module/recipe_webhook.py`.*
 
 ## Flow
 
@@ -99,7 +99,7 @@ An unknown id gives `404`.
 
 ### Payload fields
 
-- `recipe` is `src/recipe_parser/recipe/schemas.Recipe`. All text is English, and `quantity` is a number, a phrase or `null`.
+- `recipe` is `../src/recipe_module`. All text is English, and `quantity` is a number, a phrase or `null`.
 - `status: "failed"` comes with `recipe: null` and an `error`, either `"no_recipe: …"` or `"<ExceptionType>: <message>"`.
 - `path` is `caption` when the description alone gave the recipe, and `av` when the audio and video were used.
 - `parse_seconds` is the sum of the stage times.

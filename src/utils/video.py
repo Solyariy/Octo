@@ -74,10 +74,10 @@ def sample_frames(path: Path | str, num_frames: int) -> np.ndarray:
 
 
 def sample_keyframes(
-    path: Path | str,
-    fps: float = 1.0,
-    max_frames: int = 60,
-    diff_threshold: float = 6.0,
+        path: Path | str,
+        fps: float = 1.0,
+        max_frames: int = 60,
+        diff_threshold: float = 6.0,
 ) -> list[Image.Image]:
     """Sample upright frames at `fps` and drop near-duplicates of the last kept frame.
 

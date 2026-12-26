@@ -324,7 +324,7 @@ To check a model's levels yourself, read `chat_template_caps.reasoning_effort_le
 
 ## 6. Client code (drop-in, stdlib + numpy + Pillow)
 
-This is Octo's `../src/recipe_parser/models_` with two changes. The URL comes from the `LLAMA_SWAP_URL` env var instead of Octo's settings module. `chat` takes a `reasoning_effort` argument (default `"none"`, thinking off on every model) instead of hard-coding `enable_thinking: false`.
+This is Octo's `../src/recipe_module` with two changes. The URL comes from the `LLAMA_SWAP_URL` env var instead of Octo's settings module. `chat` takes a `reasoning_effort` argument (default `"none"`, thinking off on every model) instead of hard-coding `enable_thinking: false`.
 
 ```python
 """HTTP client for llama-swap on the GPU PC (`LLAMA_SWAP_URL`), stdlib only.

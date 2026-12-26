@@ -29,7 +29,7 @@ from src.db.postgres.schemas import (
     UserInfo,
 )
 from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
-from src.recipe_parser.recipe.schemas import ParseResult
+from src.recipe_module.recipe.schemas import ParseResult
 from src.services.schemas import InputPost
 from src.utils.annotations import StrUUID
 from src.utils.logs import LoggerMixin
@@ -94,11 +94,11 @@ class PostgresManager(LoggerMixin):
         return user
 
     async def upsert_user(
-        self,
-        email: str,
-        hashed_password: str,
-        tg_id: int | None = None,
-        username: str | None = None,
+            self,
+            email: str,
+            hashed_password: str,
+            tg_id: int | None = None,
+            username: str | None = None,
     ) -> UserInfo:
         """Insert or reset the password; `tg_id`/`username` are written only when given."""
         tg_fields = {
@@ -106,7 +106,11 @@ class PostgresManager(LoggerMixin):
         }
         stmt = (
             insert(UserPostgres)
-            .values(email=email, hashed_password=hashed_password, **tg_fields)
+            .values(
+                email=email,
+                hashed_password=hashed_password,
+                **tg_fields,
+            )
             .on_conflict_do_update(
                 index_elements=[UserPostgres.email],
                 set_={"hashed_password": hashed_password, **tg_fields},
@@ -117,9 +121,9 @@ class PostgresManager(LoggerMixin):
         return UserInfo.model_validate(res.scalar_one())
 
     async def insert_posts_bulk(
-        self,
-        posts: list[InputPost],
-        user_info: UserInfo,
+            self,
+            posts: list[InputPost],
+            user_info: UserInfo,
     ) -> list[Post]:
         """Insert as `PENDING`; urls this user already has are skipped, absent from the result."""
         stmt = (
@@ -152,13 +156,13 @@ class PostgresManager(LoggerMixin):
     # --- posts sent to the Telegram bot, written by `UploadService` and `TelegramLoader` ---
 
     async def insert_post(
-        self,
-        user_id: StrUUID,
-        url: str,
-        platform: Platform,
-        text: str | None = None,
-        source: TelegramSource | None = None,
-        media_group_id: str | None = None,
+            self,
+            user_id: StrUUID,
+            url: str,
+            platform: Platform,
+            text: str | None = None,
+            source: TelegramSource | None = None,
+            media_group_id: str | None = None,
     ) -> Post | None:
         """Insert one `PENDING` post; None when the user already has this url."""
         stmt = (
@@ -189,9 +193,9 @@ class PostgresManager(LoggerMixin):
         return Post.model_validate(row) if row is not None else None
 
     async def get_post_by_media_group(
-        self,
-        user_id: StrUUID,
-        media_group_id: str,
+            self,
+            user_id: StrUUID,
+            media_group_id: str,
     ) -> Post | None:
         stmt = (
             select(PostPostgres)
@@ -215,10 +219,10 @@ class PostgresManager(LoggerMixin):
         await self.__exec(stmt, commit=True)
 
     async def append_post_files(
-        self,
-        post_id: StrUUID,
-        source: TelegramSource,
-        text: str | None,
+            self,
+            post_id: StrUUID,
+            source: TelegramSource,
+            text: str | None,
     ) -> Post | None:
         """Add the files of `source` the post does not have yet and make it `PENDING` again.
 
@@ -243,11 +247,11 @@ class PostgresManager(LoggerMixin):
             return Post.model_validate(row)
 
     async def claim_post(
-        self,
-        user_id: StrUUID,
-        post_id: StrUUID,
-        status: ProcessingStatus,
-        request_id: str,
+            self,
+            user_id: StrUUID,
+            post_id: StrUUID,
+            status: ProcessingStatus,
+            request_id: str,
     ) -> tuple[UUID | None, list[Post]]:
         """Like `claim_pending_posts` for one post, and only while it is in `status`."""
         stmt = (
@@ -267,9 +271,9 @@ class PostgresManager(LoggerMixin):
         )
 
     async def claim_pending_posts(
-        self,
-        user_id: StrUUID,
-        request_id: str,
+            self,
+            user_id: StrUUID,
+            request_id: str,
     ) -> tuple[UUID | None, list[Post]]:
         """Atomically move the user's `PENDING` posts to `IN_PROCESS` and record them as a task.
 
@@ -293,10 +297,10 @@ class PostgresManager(LoggerMixin):
         )
 
     async def claim_failed_task_posts(
-        self,
-        user_id: StrUUID,
-        task_id: StrUUID,
-        request_id: str,
+            self,
+            user_id: StrUUID,
+            task_id: StrUUID,
+            request_id: str,
     ) -> tuple[UUID | None, list[Post]]:
         """Re-claim the posts that failed in `task_id` and are still `FAILED`, as a new task.
 
@@ -325,11 +329,11 @@ class PostgresManager(LoggerMixin):
         )
 
     async def _claim_as_task(
-        self,
-        claim_stmt,
-        user_id: StrUUID,
-        request_id: str,
-        **log_context,
+            self,
+            claim_stmt,
+            user_id: StrUUID,
+            request_id: str,
+            **log_context,
     ) -> tuple[UUID | None, list[Post]]:
         """Run a claiming `UPDATE ... RETURNING` and record a non-empty claim as a task."""
         task_id = None
@@ -381,10 +385,10 @@ class PostgresManager(LoggerMixin):
         return task_id, claimed
 
     async def finish_task(
-        self,
-        task_id: StrUUID,
-        succeeded: list[UUID],
-        failures: dict[UUID, tuple[str, str]],
+            self,
+            task_id: StrUUID,
+            succeeded: list[UUID],
+            failures: dict[UUID, tuple[str, str]],
     ) -> None:
         """Persist a task's outcome in one transaction: post statuses, per-task outcomes, counts.
 
@@ -510,10 +514,10 @@ class PostgresManager(LoggerMixin):
         )
 
     async def list_tasks(
-        self,
-        user_id: StrUUID,
-        limit: int,
-        offset: int,
+            self,
+            user_id: StrUUID,
+            limit: int,
+            offset: int,
     ) -> tuple[list[Task], int]:
         """The user's tasks, newest first, plus the user's total task count."""
         stmt = (
@@ -540,9 +544,9 @@ class PostgresManager(LoggerMixin):
         return self._to_task(*row) if row is not None else None
 
     async def get_task_detail(
-        self,
-        user_id: StrUUID,
-        task_id: StrUUID,
+            self,
+            user_id: StrUUID,
+            task_id: StrUUID,
     ) -> TaskDetail | None:
         """The task with every post and its outcome in this task; None like `get_task`."""
         task = await self.get_task(user_id=user_id, task_id=task_id)
@@ -577,9 +581,9 @@ class PostgresManager(LoggerMixin):
         return Post.model_validate(row) if row is not None else None
 
     async def get_posts_by_ids(
-        self,
-        user_id: StrUUID,
-        ids: list[StrUUID],
+            self,
+            user_id: StrUUID,
+            ids: list[StrUUID],
     ) -> dict[UUID, Post]:
         """The user's posts among `ids`, keyed by id; ids of other users' posts are dropped."""
         if not ids:
@@ -605,19 +609,19 @@ class PostgresManager(LoggerMixin):
     # --- media_files: stored originals + thumbnails, written by `MediaService` ---
 
     async def upsert_media_file(
-        self,
-        post_id: UUID,
-        modality: Modality,
-        media_index: int,
-        storage: StorageBackend,
-        storage_key: str,
-        size_bytes: int,
-        mime_type: str | None = None,
-        width: int | None = None,
-        height: int | None = None,
-        duration_s: float | None = None,
-        thumb_key: str | None = None,
-        telegram_file_unique_id: str | None = None,
+            self,
+            post_id: UUID,
+            modality: Modality,
+            media_index: int,
+            storage: StorageBackend,
+            storage_key: str,
+            size_bytes: int,
+            mime_type: str | None = None,
+            width: int | None = None,
+            height: int | None = None,
+            duration_s: float | None = None,
+            thumb_key: str | None = None,
+            telegram_file_unique_id: str | None = None,
     ) -> MediaFile:
         """Insert, or replace every stored field of the post's existing `media_index` item."""
         fields = {
@@ -669,9 +673,9 @@ class PostgresManager(LoggerMixin):
         return [MediaFile.model_validate(row) for row in res.scalars()]
 
     async def upsert_scraper_status(
-        self,
-        platform: Platform,
-        status: ProcessingStatus,
+            self,
+            platform: Platform,
+            status: ProcessingStatus,
     ) -> ScraperStatus:
         """Record the outcome of the platform's latest scraper request (one row per platform)."""
         stmt = (
@@ -689,16 +693,16 @@ class PostgresManager(LoggerMixin):
     # --- recipe_parses: jobs behind `POST /api/recipes/parse`, run by `RecipeParseWorker` ---
 
     async def insert_recipe_parse(
-        self,
-        *,
-        url: str,
-        shortcode: str,
-        config: str,
-        callback_url: str,
-        external_id: str | None,
-        force_av: bool,
-        force: bool,
-        request_id: str,
+            self,
+            *,
+            url: str,
+            shortcode: str,
+            config: str,
+            callback_url: str,
+            external_id: str | None,
+            force_av: bool,
+            force: bool,
+            request_id: str,
     ) -> RecipeParseJob:
         stmt = (
             insert(RecipeParsePostgres)
@@ -740,13 +744,13 @@ class PostgresManager(LoggerMixin):
         return RecipeParseJob.model_validate(row) if row else None
 
     async def finish_recipe_parse(
-        self,
-        job_id: StrUUID,
-        *,
-        status: ProcessingStatus,
-        result: ParseResult | None = None,
-        error: str | None = None,
-        reused_from: StrUUID | None = None,
+            self,
+            job_id: StrUUID,
+            *,
+            status: ProcessingStatus,
+            result: ParseResult | None = None,
+            error: str | None = None,
+            reused_from: StrUUID | None = None,
     ) -> RecipeParseJob:
         recipe = result.recipe if result else None
         stmt = (
@@ -766,12 +770,12 @@ class PostgresManager(LoggerMixin):
         return RecipeParseJob.model_validate(res.scalar_one())
 
     async def set_recipe_webhook_outcome(
-        self,
-        job_id: StrUUID,
-        *,
-        status: WebhookStatus,
-        attempts: int,
-        error: str | None,
+            self,
+            job_id: StrUUID,
+            *,
+            status: WebhookStatus,
+            attempts: int,
+            error: str | None,
     ) -> None:
         stmt = (
             update(RecipeParsePostgres)
@@ -791,11 +795,11 @@ class PostgresManager(LoggerMixin):
         return RecipeParseJob.model_validate(row) if row else None
 
     async def find_reusable_recipe_parse(
-        self,
-        *,
-        shortcode: str,
-        config: str,
-        force_av: bool,
+            self,
+            *,
+            shortcode: str,
+            config: str,
+            force_av: bool,
     ) -> RecipeParseJob | None:
         """Latest successful parse of the same reel with the same config and `force_av`."""
         stmt = (

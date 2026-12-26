@@ -1,6 +1,6 @@
 """`/api/tasks`: the processing batches `POST /process/all` and retries create (user JWT).
 
-The logic lives in `src.services.tasks.TaskService`.
+The logic lives in `src.services.use_cases.tasks.TaskService`.
 """
 
 from typing import Annotated

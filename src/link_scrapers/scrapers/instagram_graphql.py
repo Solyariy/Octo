@@ -55,8 +55,8 @@ async def _csrf_token(session: aiohttp.ClientSession) -> str:
     after=tenacity_log_after,
 )
 async def fetch_reel_json(
-    shortcode_or_url: str,
-    session: aiohttp.ClientSession,
+        shortcode_or_url: str,
+        session: aiohttp.ClientSession,
 ) -> dict:
     shortcode = extract_shortcode(shortcode_or_url)
     csrf_token = await _csrf_token(session)

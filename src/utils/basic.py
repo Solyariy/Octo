@@ -16,9 +16,9 @@ async def download_file(url: str, aiohttp_client: aiohttp.ClientSession) -> byte
 
 
 async def download_and_save_file(
-    url: str,
-    destination: Path,
-    aiohttp_client: aiohttp.ClientSession,
+        url: str,
+        destination: Path,
+        aiohttp_client: aiohttp.ClientSession,
 ):
     async with (
         aiohttp_client.get(

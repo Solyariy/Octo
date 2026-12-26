@@ -68,12 +68,12 @@ class Logger:
     @staticmethod
     @inject_traceback
     def info(
-        msg: str,
-        *,
-        msg_location: tuple[str, int] = None,
-        increase_depth: int = 1,
-        event: str = "",
-        **kwargs,
+            msg: str,
+            *,
+            msg_location: tuple[str, int] = None,
+            increase_depth: int = 1,
+            event: str = "",
+            **kwargs,
     ):
         main_logger.info(
             event + Logger._get_caller_name(increase_depth) + str(msg_location),
@@ -85,12 +85,12 @@ class Logger:
     @staticmethod
     @inject_traceback
     def debug(
-        msg: str,
-        *,
-        msg_location: tuple[str, int] = None,
-        increase_depth: int = 1,
-        event: str = "",
-        **kwargs,
+            msg: str,
+            *,
+            msg_location: tuple[str, int] = None,
+            increase_depth: int = 1,
+            event: str = "",
+            **kwargs,
     ):
         main_logger.debug(
             event + Logger._get_caller_name(increase_depth) + str(msg_location),
@@ -102,13 +102,13 @@ class Logger:
     @staticmethod
     @inject_traceback
     def warning(
-        msg: str,
-        *,
-        error: Exception = None,
-        msg_location: tuple[str, int] = None,
-        increase_depth: int = 1,
-        event: str = "",
-        **kwargs,
+            msg: str,
+            *,
+            error: Exception = None,
+            msg_location: tuple[str, int] = None,
+            increase_depth: int = 1,
+            event: str = "",
+            **kwargs,
     ):
         main_logger.warning(
             event + Logger._get_caller_name(increase_depth) + str(msg_location),
@@ -121,13 +121,13 @@ class Logger:
     @staticmethod
     @inject_traceback
     def error(
-        msg: str,
-        *,
-        error: Exception = None,
-        msg_location: tuple[str, int] = None,
-        increase_depth: int = 1,
-        event: str = "",
-        **kwargs,
+            msg: str,
+            *,
+            error: Exception = None,
+            msg_location: tuple[str, int] = None,
+            increase_depth: int = 1,
+            event: str = "",
+            **kwargs,
     ):
         main_logger.error(
             event + Logger._get_caller_name(increase_depth) + str(msg_location),

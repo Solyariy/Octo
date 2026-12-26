@@ -35,7 +35,7 @@
 - `ScraperStatusError` triggers: Instagram 429, an HTML redirect to `/accounts/login` or `/challenge` (login wall), and GraphQL 401 (anonymous-access block), Threads 429 (permalink and share-link GETs), and yt-dlp errors containing `Sign in to confirm you're not a bot` or `HTTP Error 429`. 404, private, empty and unparseable posts stay per-post `*FetchError`s. YouTube uses `Platform.YOUTUBE`, which `classify_platform` never returns
 - `scrap_bulk` returns results or exceptions in input order. It groups urls by platform, runs platforms in parallel and each platform sequentially. After a `ScraperStatusError` the platform's remaining urls are not requested and get `ScraperStatusError(platform, "aborted: …")`; other platforms continue. Unsupported urls get their `UnsupportedLinkError` in place
 - `LinkScraper(session, pg_manager)` upserts `scraper_statuses` after every request in `scrap`: `FAILED` on `ScraperStatusError`, `SUCCESS` on success or a per-post `*FetchError`, nothing on any other exception (network errors after retries, bugs). An upsert failure is logged and swallowed. Without `pg_manager` (the CLI) nothing is recorded
-- Consumers: `src.services.schemas.InputPost` validates urls with `classify_platform`; `src.services.link_loader.LinkLoader` scrapes with `scrap_bulk` and owns per-url failure handling
+- Consumers: `src.services.schemas.InputPost` validates urls with `classify_platform`; `src.services.pipelines.loaders.link.LinkLoader` scrapes with `scrap_bulk` and owns per-url failure handling
 
 ## Work Guidance
 

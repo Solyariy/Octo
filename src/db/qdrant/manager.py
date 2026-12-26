@@ -14,10 +14,10 @@ class QdrantManager(LoggerMixin):
         self.client = qdrant_client
 
     async def upsert_vectors(
-        self,
-        collection: QdrantCollection,
-        vectors: list[QdrantVector],
-        user_info: UserInfo,
+            self,
+            collection: QdrantCollection,
+            vectors: list[QdrantVector],
+            user_info: UserInfo,
     ):
         result = await self.client.upsert(
             collection_name=collection.collection_name,
@@ -41,13 +41,13 @@ class QdrantManager(LoggerMixin):
         return result
 
     async def search_posts(
-        self,
-        collection: QdrantCollection,
-        query_vector: np.ndarray,
-        user_info: UserInfo,
-        point_filter: QdrantFilter,
-        limit: int,
-        offset: int,
+            self,
+            collection: QdrantCollection,
+            query_vector: np.ndarray,
+            user_info: UserInfo,
+            point_filter: QdrantFilter,
+            limit: int,
+            offset: int,
     ) -> list[ScoredPostHit]:
         """Rank the user's posts by their best-matching point, payload filter applied in Qdrant.
 

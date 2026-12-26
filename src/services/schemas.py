@@ -1,13 +1,12 @@
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, computed_field, field_validator
 
 from src.db.postgres.schemas import Post
-from src.db.qdrant.schemas import QdrantVector
 from src.enums import Modality, Platform, ProcessingStatus
 from src.link_scrapers.manager import LinkScraper
-from src.recipe_parser.recipe.schemas import ParsePath, Recipe
+from src.recipe_module.recipe.schemas import ParsePath, Recipe
 from src.utils.annotations import StrUUID
 
 
@@ -59,23 +58,6 @@ class PipelineStage(StrEnum):
     EMBED = "embed"
     STORE = "store"
     FINALIZE = "finalize"
-
-
-class PostJob(BaseModel):
-    """Per-post pipeline state; a job stops at its first failed stage."""
-
-    post: Post
-    vectors: list[QdrantVector] = Field(default_factory=list)
-    failed_stage: PipelineStage | None = None
-    error: str | None = None
-    # Which files could not be loaded, when others were: those are still embedded and stored, then
-    # the post fails with this.
-    incomplete: str | None = None
-    stored: bool = False
-
-    @property
-    def is_active(self) -> bool:
-        return self.failed_stage is None
 
 
 class ProcessingAccepted(BaseModel):
