@@ -1,6 +1,6 @@
 """`OmniPipeline`: claimed posts -> stored caption and media -> vectors in Qdrant.
 
-Loading (`LinkLoader`) puts everything a post has into lasting storage first; embedding reads only
+Loading (`LinkLoader`, `TelegramLoader`) puts everything a post has into lasting storage first; embedding reads only
 that storage, so a post loaded once is never fetched from its platform again.
 """
 
@@ -10,6 +10,7 @@ from collections import Counter
 from uuid import UUID
 
 import aiohttp
+from aiogram import Bot
 
 from src.db.postgres.manager import PostgresManager
 from src.db.postgres.schemas import Post, UserInfo
@@ -19,11 +20,12 @@ from src.db.qdrant.schemas import QdrantVector
 from src.embedders.locks import EMBED_LOCK
 from src.embedders.managers.omni_manager import OmniEmbeddingManager
 from src.embedders.models import EmbeddersEnum
-from src.enums import Modality
+from src.enums import Modality, Platform
 from src.services.link_loader import LinkLoader
 from src.services.media import MediaService
 from src.services.pipeline_stages import PipelineStages
 from src.services.schemas import PipelineStage, PostJob
+from src.services.telegram_loader import TelegramLoader
 
 
 class OmniPipeline(PipelineStages):
@@ -44,8 +46,10 @@ class OmniPipeline(PipelineStages):
             aiohttp_client: aiohttp.ClientSession,
             embedder: OmniEmbeddingManager,
             media: MediaService,
+            bot: Bot | None,
     ):
-        """`embedder` is the app-scoped `EMBEDDER` instance, already loaded in the lifespan."""
+        """`embedder` is the app-scoped `EMBEDDER` instance, already loaded in the lifespan;
+        without a `bot`, Telegram posts that are not loaded yet fail."""
         self.pg_manager = pg_manager
         self.qdrant_manager = qdrant_manager
         self.embedder = embedder
@@ -53,6 +57,11 @@ class OmniPipeline(PipelineStages):
         self.link_loader = LinkLoader(
             pg_manager=pg_manager,
             aiohttp_client=aiohttp_client,
+            media=media,
+        )
+        self.telegram_loader = TelegramLoader(
+            pg_manager=pg_manager,
+            bot=bot,
             media=media,
         )
 
@@ -76,8 +85,12 @@ class OmniPipeline(PipelineStages):
             embedder=self.EMBEDDER.value,
         )
         try:
-            if to_load:
-                await self.link_loader.load(to_load)
+            uploads = [job for job in to_load if job.post.platform == Platform.TELEGRAM]
+            links = [job for job in to_load if job.post.platform != Platform.TELEGRAM]
+            if uploads:
+                await self.telegram_loader.load(uploads)
+            if links:
+                await self.link_loader.load(links)
             async with self._stage(PipelineStage.EMBED, jobs):
                 await self._embed(jobs)
             async with self._stage(PipelineStage.STORE, jobs):
@@ -171,11 +184,18 @@ class OmniPipeline(PipelineStages):
             jobs: list[PostJob],
             started: float,
     ) -> None:
-        succeeded = [job.post.id for job in jobs if job.stored]
+        for job in self._active(jobs):
+            if job.incomplete:
+                self._fail(
+                    job,
+                    PipelineStage.DOWNLOAD,
+                    job.incomplete,
+                )
+        succeeded = [job.post.id for job in self._active(jobs)]
         failures = {
             job.post.id: (str(job.failed_stage), job.error or "unknown error")
             for job in jobs
-            if not job.stored
+            if not job.is_active
         }
         try:
             await self.pg_manager.finish_task(

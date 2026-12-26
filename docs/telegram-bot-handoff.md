@@ -1,6 +1,6 @@
 # Telegram Bot + Media Storage: Handoff
 
-*Date: 2026-12-18, updated 2026-12-26 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings, local Bot API server, `users.tg_id`, `media_files` and the storage layer done; bot code: only the upload demo `../src/telegram/bot.py`, not wired into Octo*
+*Date: 2026-12-18, updated 2026-12-26 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: uploads, albums, links and per-file retry work (`../src/telegram/`, `../src/services/uploads.py`); search in the bot, shared view, Mini App and remote copy not started*
 
 ## 1. Where things stand
 
@@ -45,7 +45,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 | D6 | Also keep media downloaded for social-link posts in the same storage | **done** (2026-12-26) | Lets the gallery show them and honours the "never re-scrape" preference in root `AGENTS.md` |
 | D7 | One album (`media_group_id`) = one post, its files numbered by `media_index` in album order | **confirmed** by user | A search hit on any file leads to the whole group through `post_id`; needs a short debounce |
 | D12 | Telegram files fail one by one: the others are stored and embedded, the post ends `FAILED` with a reason per missing file, the bot replies to each failed message and offers **Retry**, which fetches only the missing files into the same post. Link posts stay all or nothing | **confirmed** by user | Uploads are the user's own files; public link urls rarely fail |
-| D13 | `media_group_id` is kept on the post (indexed column) and survives retries, which reuse the stored `file_id` | **confirmed** by user | Finds the group again; an item arriving after the debounce joins its existing post |
+| D13 | `media_group_id` is kept on the post (indexed column) and survives retries, which reuse the stored `file_id` | **done** (2026-12-26) | Finds the group again; an item arriving after the debounce joins its existing post |
 | D14 | Each user can save the same link as their own post | **done** (2026-12-26) | Ownership stays per user (D11) |
 | D8 | Use a local Bot API server from the start | **done** (compose `telegram-bot-api`, `--local`) | Phone videos often pass 20 MB |
 | D11 | Libraries: **separate + shared view**. Each post keeps the sender's `user_id`; the gallery and search can show both linked users' items by filtering Qdrant on `user_id` with `MatchAny` over the linked users. No `libraries` table | **confirmed** by user | Ownership stays per user, both can browse everything, no schema change to `posts` or the Qdrant payload |
@@ -67,10 +67,10 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - In `--local` mode the server never deletes downloaded files: the bot calls `MediaService.store(..., remove_source=True)`, which deletes the `./telegram_data` copy once the row is committed.
 
 **Code**
-- Done (2026-12-19): `src/db/storage/` (`StorageManager` over obstore `LocalStore`), `src/utils/media.py` (probe, 480 px JPEG thumbnails via Pillow/PyAV with EXIF and video display rotation applied, HEIC via `pillow-heif`), `src/services/media.py` `MediaService` (`OctoServices.media`). A 309 MB iPhone `.MOV` stores in under 0.5 s (APFS clone).
-- `TelegramLoader` (`src/services/`, next to `LinkLoader`): for posts without `loaded_at`, `getFile` each item not stored yet → `MediaService.store(remove_source=True)`, one `try/except` around both per item (D12), then `mark_post_loaded` when nothing is missing. The `Bot` client is built in `services_lifespan`, because the loader and the polling task share it.
-- Migration: `posts.source_data` (JSON: per item `file_id`, `file_unique_id`, `message_id`, modality, mime type; never returned by the API) and `posts.media_group_id` (indexed, null for links and single files).
-- `src/telegram/` package (an entry point next to `src/api/`, not a service): aiogram 3 dispatcher entered in `src.main`'s lifespan with the same `OctoServices`; handlers bind a fresh `LOG_ID` per update, call service methods (`posts.save` + `posts.process_pending`, `search.search`, `tasks.*`) and turn `ServiceError`s into replies.
+- Done (2026-12-19): `src/db/storage/` (`StorageManager` over obstore `LocalStore`), `src/utils/media.py` (probe, 480 px JPEG thumbnails via Pillow/PyAV with EXIF and video display rotation applied, HEIC via `pillow-heif`), `src/services/media.py` `MediaService` (`OctoServices.media`). Storing writes a full second copy (324 MB used for a 324 MB file, measured 2026-12-26), so the Telegram copy must be removed.
+- Done (2026-12-26): `TelegramLoader`, `UploadService` and the `Bot` client in `src/services/` (contracts in its `AGENTS.md`).
+- Done (revision `1c08e096ebbf`): `posts.source_data` (JSON: per item `file_id`, `file_unique_id`, `message_id`, modality, mime type; never returned by the API) and `posts.media_group_id` (indexed, null for links and single files).
+- `src/telegram/` package (contracts in its `AGENTS.md`): the media and link rows are done; plain text gets the help reply until search is built.
 
   | Input | Action |
   |---|---|
@@ -94,6 +94,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - One poller per token and one process per database: never run `make up` and the compose `app` together.
 - The Mini App URL must be public, but the media routes must still reject anything without valid `initData` (or JWT).
 - Media can arrive as `message.document` (sent "as File") with a `video/*` or `image/*` mime type; the 309 MB test video did, and the server stored it under `documents/`, not `videos/`.
+- After a downloaded file is deleted from `./telegram_data`, the first `getFile` for it still returns the old path; about a second later the server downloads it again (tested 2026-12-26).
 - `getFile` returns only after the local server has downloaded the file (18 s for 309 MB): reply first, then download in the background.
 - The Bot API server hardcodes the token as its data folder's name. Compose mounts only that folder's contents to `./telegram_data`, so host paths are token-free, but every raw `getFile` path still contains it (`/var/lib/telegram-bot-api/<token>/...`): never log or reply with one, only the mapped host path.
 - After a token rotation, empty `./telegram_data` (it holds the old token's session) and recreate the `telegram-bot-api` container: the mount target is built from `TELEGRAM_BOT_TOKEN`.
@@ -107,14 +108,14 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 - [x] Alembic revision: `users.tg_id` + `users.username`; allowlist via `UserService.by_tg_id`
 - [x] Alembic revision: `media_files`, `Platform.TELEGRAM` (`138be4866095`)
 - [x] Storage layer: `src/db/storage/` (obstore `LocalStore`), thumbnails, `MEDIA_DIR_PATH`, `MediaService` (2026-12-19)
-- [ ] `TelegramLoader` + migration (`source_data`, `media_group_id`)
+- [x] `TelegramLoader` + migration (`source_data`, `media_group_id`)
 - [x] Link posts keep their downloaded media in storage (D6, 2026-12-26)
 - [x] Local Bot API server on the Mac (compose `telegram-bot-api`; `make up` starts it)
 - [x] `logOut` from the cloud Bot API (2026-12-19)
 - [x] Service layer: business logic moved out of the API routes into `src/services/` (2026-12-19)
-- [ ] Bot in the lifespan: upload, link and text-search handlers, allowlist, album debounce
+- [x] Bot in the lifespan: upload and link handlers, allowlist, album debounce, Retry (2026-12-26)
+- [ ] Text search in the bot; shared view of both libraries (D11)
 - [ ] `TelegramUserDep` + `/media` routes + Mini App page; expose via Tailscale Funnel or Cloudflare Tunnel
 - [ ] Remote copy: Drive (OAuth, own code: obstore has no Drive store) or GCS (obstore `GCSStore`, see `legacy_gcs/`) + background sync
-- [ ] DOX pass: new `AGENTS.md` files, root index, Postman
 
 *Sources: repo files read on 2026-12-18 (paths in §2); local-server setup checked on 2026-12-19 (`getMe` over `http://localhost:8081`, container started with `--local`); the user's own description of the bot idea; Telegram/Drive limits are from general knowledge and should be checked against current docs before building. Everything in §3–§4 not marked confirmed is a proposal from the planning chat.*

@@ -1,5 +1,5 @@
 """`OctoServices` and `services_lifespan`: every connection and use-case service, for any entry
-point (the FastAPI app now, the Telegram bot next).
+point (the FastAPI app and the Telegram bot).
 
 `services_lifespan` is the single owner of every connection. It drives an `AsyncExitStack`, so
 resources unwind in reverse order on any failure, including one raised out of `yield`: a
@@ -12,6 +12,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
 import aiohttp
+from aiogram import Bot
 
 from src.db.postgres.init_db import postgres_lifespan
 from src.db.postgres.manager import PostgresManager
@@ -29,6 +30,8 @@ from src.services.recipe_jobs import RecipeParseWorker
 from src.services.recipes import RecipeService
 from src.services.search import SearchService
 from src.services.tasks import TaskService
+from src.services.telegram_client import telegram_bot_lifespan
+from src.services.uploads import UploadService
 from src.services.users import UserService
 from src.utils.logs import Logger
 
@@ -43,7 +46,9 @@ class OctoServices:
     recipes: RecipeService
     users: UserService
     media: MediaService
-    # Raw clients, for entry points that need them directly (e.g. downloading Telegram files).
+    uploads: UploadService
+    # Raw clients, for entry points that need them directly. `bot` is None without a token.
+    bot: Bot | None
     pg_manager: PostgresManager
     aiohttp_client: aiohttp.ClientSession
     embedder: OmniEmbeddingManager
@@ -57,6 +62,7 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
         await init_qdrant_collections(qdrant_client)
         aiohttp_client = await stack.enter_async_context(aiohttp.ClientSession())
         media_store = await stack.enter_async_context(media_store_lifespan())
+        bot = await stack.enter_async_context(telegram_bot_lifespan())
 
         # Loaded once and shared by the pipeline and search; downloads on first boot.
         embedder = get_embedding_manager(OmniPipeline.EMBEDDER)
@@ -84,8 +90,8 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
             embedder=embedder,
             runner=runner,
             media=media,
+            bot=bot,
         )
-        await posts.resume_interrupted()
         yield OctoServices(
             posts=posts,
             search=SearchService(
@@ -97,6 +103,8 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
             recipes=RecipeService(pg_manager=pg_manager, worker=recipe_worker),
             users=UserService(pg_manager=pg_manager),
             media=media,
+            uploads=UploadService(pg_manager=pg_manager, posts=posts),
+            bot=bot,
             pg_manager=pg_manager,
             aiohttp_client=aiohttp_client,
             embedder=embedder,

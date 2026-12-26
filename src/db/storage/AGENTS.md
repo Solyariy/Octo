@@ -2,7 +2,7 @@
 
 ## Purpose
 
-- Lasting media storage over obstore: originals and thumbnails of every stored image and video (link posts now, Telegram uploads next). Rows describing them live in Postgres `media_files`
+- Lasting media storage over obstore: originals and thumbnails of every stored image and video (link posts and Telegram uploads). Rows describing them live in Postgres `media_files`
 
 ## Ownership
 

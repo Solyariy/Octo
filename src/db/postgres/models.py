@@ -53,6 +53,10 @@ class PostPostgres(Base):
     text: Mapped[str | None] = mapped_column(Text)
     # Set once the text and every media file are stored; a post that has it is never loaded again.
     loaded_at: Mapped[datetime | None]
+    # `TelegramSource` of a post sent to the bot: its files and where to report the outcome.
+    source_data: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    # Telegram's album id; None for links and single files. An album is one post.
+    media_group_id: Mapped[str | None] = mapped_column(index=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

@@ -1,4 +1,5 @@
 from enum import StrEnum
+from uuid import UUID
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
@@ -50,6 +51,7 @@ class PipelineConfigInfo(BaseModel):
 
 class PipelineStage(StrEnum):
     # Loading a link post (`LinkLoader`); `SAVE` puts its caption and media in lasting storage.
+    # `TelegramLoader` does both in `DOWNLOAD`, file by file.
     SCRAPE = "scrape"
     DOWNLOAD = "download"
     SAVE = "save"
@@ -66,6 +68,9 @@ class PostJob(BaseModel):
     vectors: list[QdrantVector] = Field(default_factory=list)
     failed_stage: PipelineStage | None = None
     error: str | None = None
+    # Which files could not be loaded, when others were: those are still embedded and stored, then
+    # the post fails with this.
+    incomplete: str | None = None
     stored: bool = False
 
     @property
@@ -82,6 +87,19 @@ class ProcessingAccepted(BaseModel):
     log_id: StrUUID
     task_id: StrUUID | None = None
     post_ids: list[StrUUID]
+
+
+class UploadState(StrEnum):
+    STARTED = "started"
+    # Sent before; nothing was started.
+    ALREADY_SAVED = "already_saved"
+    IN_PROCESS = "in_process"
+    FAILED_BEFORE = "failed_before"
+
+
+class UploadResult(BaseModel):
+    post_id: UUID
+    state: UploadState
 
 
 class RecipeParseAccepted(BaseModel):

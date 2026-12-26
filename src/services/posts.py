@@ -2,14 +2,17 @@
 one back. Processing runs `OmniPipeline` on the `BackgroundRunner`, so callers return at once."""
 
 import contextvars
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import aiohttp
+from aiogram import Bot
 
 from src.db.postgres.manager import PostgresManager
 from src.db.postgres.schemas import Post, UserInfo
 from src.db.qdrant.manager import QdrantManager
 from src.embedders.managers.omni_manager import OmniEmbeddingManager
+from src.enums import ProcessingStatus
 from src.services.background import BackgroundRunner
 from src.services.errors import NotFoundError
 from src.services.media import MediaService
@@ -24,6 +27,8 @@ POST_NOT_FOUND = "Post not found"
 # Restarts that may pick the same task up again before its posts are marked failed.
 MAX_RESUMES = 3
 
+TaskListener = Callable[[UserInfo, UUID], Awaitable[None]]
+
 
 class PostService(LoggerMixin):
     def __init__(
@@ -34,6 +39,7 @@ class PostService(LoggerMixin):
             embedder: OmniEmbeddingManager,
             runner: BackgroundRunner,
             media: MediaService,
+            bot: Bot | None,
     ):
         self._pg = pg_manager
         self._pipeline = OmniPipeline(
@@ -42,8 +48,14 @@ class PostService(LoggerMixin):
             aiohttp_client=aiohttp_client,
             embedder=embedder,
             media=media,
+            bot=bot,
         )
         self._runner = runner
+        self._listeners: list[TaskListener] = []
+
+    def on_task_finished(self, listener: TaskListener) -> None:
+        """Call `listener(user, task_id)` after every task, whoever started it."""
+        self._listeners.append(listener)
 
     async def save(self, user: UserInfo, posts: list[InputPost]) -> list[Post]:
         """Insert as `PENDING`; urls this user already saved are skipped, absent from the result."""
@@ -85,6 +97,28 @@ class PostService(LoggerMixin):
             post_ids=[str(p.id) for p in posts],
         )
 
+    async def process(
+            self,
+            user: UserInfo,
+            post_id: UUID,
+            status: ProcessingStatus,
+    ) -> bool:
+        """Claim one post, only if it is in `status`, and process it; False when it is not."""
+        task_id, posts = await self._pg.claim_post(
+            user_id=user.id,
+            post_id=post_id,
+            status=status,
+            request_id=get_log_id(),
+        )
+        if not posts:
+            return False
+        self.start_task(
+            task_id,
+            posts,
+            user,
+        )
+        return True
+
     def start_task(
             self,
             task_id: UUID,
@@ -93,7 +127,7 @@ class PostService(LoggerMixin):
     ) -> None:
         """Run `OmniPipeline` on posts already claimed as task `task_id`, in the background."""
         self._runner.spawn(
-            self._pipeline.run(
+            self._run_task(
                 task_id,
                 posts,
                 user,
@@ -101,11 +135,35 @@ class PostService(LoggerMixin):
             name=f"omni-pipeline-{task_id}",
         )
 
+    async def _run_task(
+            self,
+            task_id: UUID,
+            posts: list[Post],
+            user: UserInfo,
+    ) -> None:
+        await self._pipeline.run(
+            task_id,
+            posts,
+            user,
+        )
+        await self._notify(user, task_id)
+
+    async def _notify(self, user: UserInfo, task_id: UUID) -> None:
+        for listener in self._listeners:
+            try:
+                await listener(user, task_id)
+            except Exception as e:
+                self.log_error(
+                    "Task listener failed",
+                    error=e,
+                    task_id=str(task_id),
+                )
+
     async def resume_interrupted(self) -> None:
         """Run again every task a previous process left unfinished, under its original `log_id`.
 
-        Called once at startup, before anything else starts tasks: any `IN_PROCESS` post found
-        then belongs to a process that is gone. Loaded posts go straight to embedding, and vector
+        Called once at startup, after the task listeners are added and before anything else starts
+        tasks: any `IN_PROCESS` post found then belongs to a process that is gone. Loaded posts go straight to embedding, and vector
         ids are fixed, so running a task twice is harmless. After `MAX_RESUMES` its posts fail
         instead (`POST /api/tasks/{id}/retry` still works).
         """
@@ -117,6 +175,7 @@ class PostService(LoggerMixin):
                     succeeded=[],
                     failures={p.id: (PipelineStage.FINALIZE.value, error) for p in task.posts},
                 )
+                await self._notify(task.user, task.id)
                 continue
             self.log_info(
                 "Resuming interrupted task",

@@ -18,7 +18,7 @@
 ## Local Contracts
 
 - `src.main` includes only `main_router`; a new route module is included in `router.py`, and routes are never declared in `router.py` or `main.py`
-- `src.main`'s lifespan enters `src.services.container.services_lifespan` and stores its `OctoServices` as the only `app.state` entry, `services`; routes reach it only through the `*Dep` aliases here
+- `src.main`'s lifespan enters `src.services.container.services_lifespan` and stores its `OctoServices` as the only `app.state` entry, `services` (it also runs the Telegram bot, `src/telegram/`); routes reach it only through the `*Dep` aliases here
 - Routes are adapters: map params to one service call, wrap the result (pagination, status code) and return it. They never build a client, manager, pipeline or service, never use `BackgroundTasks`, and never raise `HTTPException` for a domain failure: services raise `ServiceError` and `errors.py` maps it. `HTTPException` stays only in `auth/`
 - Keep the accessors `async def`: a sync `def` dependency costs a threadpool hop for what is a bare attribute read
 - Response models come from `src.db.postgres.schemas` (incl. `RecipeParseJob`, whose `result` is never serialized), `src.services.schemas` (`ProcessingAccepted`, `RecipeParseAccepted`, `PipelineConfigInfo`, `SearchHit`), `src.utils.annotations` or `responses.py`; `requests.py` holds only HTTP-only bodies

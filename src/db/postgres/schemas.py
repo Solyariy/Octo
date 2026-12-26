@@ -23,7 +23,31 @@ class PostIdUrl(BaseModel):
     url: str
 
 
+class TelegramFile(BaseModel):
+    """One image or video sent to the bot; its position in `TelegramSource.files` is its
+    `media_index`."""
+
+    file_id: str
+    file_unique_id: str
+    message_id: int
+    modality: Modality
+    mime_type: str | None = None
+    # Why the last attempt to store it failed; None once it is stored.
+    error: str | None = None
+
+
+class TelegramSource(BaseModel):
+    """Where a post sent to the bot came from; `files` is empty for a link."""
+
+    chat_id: int
+    # The bot's message that shows the outcome.
+    status_message_id: int | None = None
+    files: list[TelegramFile] = Field(default_factory=list)
+
+
 class Post(BaseModel):
+    """`source_data` is internal: never serialized."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -33,6 +57,8 @@ class Post(BaseModel):
     status: ProcessingStatus
     text: str | None = None
     loaded_at: datetime | None = None
+    media_group_id: str | None = None
+    source_data: TelegramSource | None = Field(default=None, exclude=True)
     created_at: datetime
 
 

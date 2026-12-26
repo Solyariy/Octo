@@ -25,6 +25,7 @@ from src.db.postgres.schemas import (
     Task,
     TaskDetail,
     TaskPost,
+    TelegramSource,
     UserInfo,
 )
 from src.enums import Modality, Platform, ProcessingStatus, StorageBackend, WebhookStatus
@@ -147,6 +148,123 @@ class PostgresManager(LoggerMixin):
             skipped_duplicates=len(posts) - len(inserted),
         )
         return inserted
+
+    # --- posts sent to the Telegram bot, written by `UploadService` and `TelegramLoader` ---
+
+    async def insert_post(
+        self,
+        user_id: StrUUID,
+        url: str,
+        platform: Platform,
+        text: str | None = None,
+        source: TelegramSource | None = None,
+        media_group_id: str | None = None,
+    ) -> Post | None:
+        """Insert one `PENDING` post; None when the user already has this url."""
+        stmt = (
+            insert(PostPostgres)
+            .values(
+                user_id=user_id,
+                url=url,
+                platform=platform,
+                status=ProcessingStatus.PENDING,
+                text=text,
+                source_data=source.model_dump(mode="json") if source else None,
+                media_group_id=media_group_id,
+            )
+            .on_conflict_do_nothing()
+            .returning(PostPostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        row = res.scalar_one_or_none()
+        return Post.model_validate(row) if row is not None else None
+
+    async def get_post_by_url(self, user_id: StrUUID, url: str) -> Post | None:
+        stmt = select(PostPostgres).where(
+            PostPostgres.user_id == user_id,
+            PostPostgres.url == url,
+        )
+        res = await self.__exec(stmt, commit=False)
+        row = res.scalar_one_or_none()
+        return Post.model_validate(row) if row is not None else None
+
+    async def get_post_by_media_group(
+        self,
+        user_id: StrUUID,
+        media_group_id: str,
+    ) -> Post | None:
+        stmt = (
+            select(PostPostgres)
+            .where(
+                PostPostgres.user_id == user_id,
+                PostPostgres.media_group_id == media_group_id,
+            )
+            .order_by(PostPostgres.created_at)
+            .limit(1)
+        )
+        res = await self.__exec(stmt, commit=False)
+        row = res.scalar_one_or_none()
+        return Post.model_validate(row) if row is not None else None
+
+    async def set_post_source(self, post_id: StrUUID, source: TelegramSource) -> None:
+        stmt = (
+            update(PostPostgres)
+            .where(PostPostgres.id == post_id)
+            .values(source_data=source.model_dump(mode="json"))
+        )
+        await self.__exec(stmt, commit=True)
+
+    async def append_post_files(
+        self,
+        post_id: StrUUID,
+        source: TelegramSource,
+        text: str | None,
+    ) -> Post | None:
+        """Add the files of `source` the post does not have yet and make it `PENDING` again.
+
+        Its status message becomes the one of `source`; `text` is used only when the post has
+        none. Returns None, changing nothing, while the post is `IN_PROCESS`.
+        """
+        async with self._session_factory() as session, session.begin():
+            row = await session.scalar(
+                select(PostPostgres).where(PostPostgres.id == post_id).with_for_update(),
+            )
+            if row is None or row.status == ProcessingStatus.IN_PROCESS:
+                return None
+            merged = TelegramSource.model_validate(row.source_data)
+            known = {file.file_unique_id for file in merged.files}
+            merged.files += [f for f in source.files if f.file_unique_id not in known]
+            merged.status_message_id = source.status_message_id
+            row.source_data = merged.model_dump(mode="json")
+            row.text = row.text or text
+            row.loaded_at = None
+            row.status = ProcessingStatus.PENDING
+            await session.flush()
+            return Post.model_validate(row)
+
+    async def claim_post(
+        self,
+        user_id: StrUUID,
+        post_id: StrUUID,
+        status: ProcessingStatus,
+        request_id: str,
+    ) -> tuple[UUID | None, list[Post]]:
+        """Like `claim_pending_posts` for one post, and only while it is in `status`."""
+        stmt = (
+            update(PostPostgres)
+            .where(
+                PostPostgres.id == post_id,
+                PostPostgres.user_id == user_id,
+                PostPostgres.status == status,
+            )
+            .values(status=ProcessingStatus.IN_PROCESS)
+            .returning(PostPostgres)
+        )
+        return await self._claim_as_task(
+            stmt,
+            user_id,
+            request_id,
+        )
 
     async def claim_pending_posts(
         self,
