@@ -27,6 +27,13 @@ class ScrapedPost(BaseModel):
 
     @classmethod
     def _from_instagram_reel(cls, data: ReelData) -> "ScrapedPost":
+        if data.carousel_image_urls or data.carousel_video_urls:
+            return cls(
+                image_urls=data.carousel_image_urls,
+                video_urls=data.carousel_video_urls,
+                text=data.caption,
+                platform=Platform.INSTAGRAM,
+            )
         # A reel's thumbnail is only a preview; it counts as content for photo posts alone.
         video_urls = [data.video_url] if data.video_url else []
         image_urls = [data.thumbnail_url] if not video_urls and data.thumbnail_url else []

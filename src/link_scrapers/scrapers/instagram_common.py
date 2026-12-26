@@ -2,7 +2,7 @@
 dataclass, the per-post error, shortcode parsing and the downloader."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import aiohttp
@@ -28,6 +28,9 @@ class ReelData:
     source: str | None = None
     video_local_path: Path | None = None
     caption_local_path: Path | None = None
+    # Every carousel item in post order, split by kind; both empty for a single photo or video.
+    carousel_image_urls: list[str] = field(default_factory=list)
+    carousel_video_urls: list[str] = field(default_factory=list)
 
 
 def extract_shortcode(url_or_code: str) -> str:
@@ -40,9 +43,9 @@ def extract_shortcode(url_or_code: str) -> str:
 
 
 async def download_reel(
-    data: ReelData,
-    directory: Path,
-    session: aiohttp.ClientSession,
+        data: ReelData,
+        directory: Path,
+        session: aiohttp.ClientSession,
 ) -> ReelData:
     """Save the caption to `caption.txt` and, when present, the video to `video.mp4` in
     `directory` (created), setting the `*_local_path` fields. CDN URLs expire, so call this

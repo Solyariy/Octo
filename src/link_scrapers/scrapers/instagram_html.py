@@ -56,9 +56,9 @@ def _headers() -> dict[str, str]:
     after=tenacity_log_after,
 )
 async def _get_html(
-    url: str,
-    shortcode: str,
-    session: aiohttp.ClientSession,
+        url: str,
+        shortcode: str,
+        session: aiohttp.ClientSession,
 ) -> str:
     queued = time.monotonic()
     async with (
@@ -168,28 +168,65 @@ def extract_embed_media(html: str) -> dict | None:
 def _largest_image_url(candidates: list[dict]) -> str | None:
     if not candidates:
         return None
+    # Photos come without `width`: `max` then keeps entry 0, the uncropped original size.
     return max(candidates, key=lambda c: c.get("width") or 0)["url"]
 
 
-def parse_permalink_media(shortcode: str, node: dict) -> ReelData:
+def _node_urls(node: dict) -> tuple[str | None, str | None]:
+    """(video url, image url) of a permalink post or carousel item; a video's image is its cover."""
     video_versions = node.get("video_versions") or []
     candidates = (node.get("image_versions2") or {}).get("candidates") or []
+    # Variants carry no width/height here; entry 0 (type 101) is the progressive mp4.
+    video_url = video_versions[0]["url"] if video_versions else None
+    return video_url, _largest_image_url(candidates)
+
+
+def _split_carousel(
+        shortcode: str,
+        items: list[tuple[str | None, str | None]],
+) -> tuple[list[str], list[str]]:
+    """(image urls, video urls) from each item's (video url, image url), order kept."""
+    images = [image for video, image in items if image and not video]
+    videos = [video for video, _ in items if video]
+    if len(images) + len(videos) < len(items):
+        Logger.warning(
+            event="[instagram_html]",
+            msg="carousel items without media",
+            shortcode=shortcode,
+            items=len(items),
+            found=len(images) + len(videos),
+        )
+    return images, videos
+
+
+def parse_permalink_media(shortcode: str, node: dict) -> ReelData:
+    video_url, thumbnail_url = _node_urls(node)
+    carousel_images, carousel_videos = _split_carousel(
+        shortcode,
+        [_node_urls(item) for item in node.get("carousel_media") or []],
+    )
     return ReelData(
         shortcode=shortcode,
         caption=(node.get("caption") or {}).get("text"),
         like_count=node.get("like_count"),
         comment_count=node.get("comment_count"),
-        # Variants carry no width/height here; entry 0 (type 101) is the progressive mp4.
-        video_url=video_versions[0]["url"] if video_versions else None,
-        thumbnail_url=_largest_image_url(candidates),
+        video_url=video_url,
+        thumbnail_url=thumbnail_url,
         username=(node.get("user") or {}).get("username"),
         raw=node,
         source="permalink",
+        carousel_image_urls=carousel_images,
+        carousel_video_urls=carousel_videos,
     )
 
 
 def parse_embed_media(shortcode: str, node: dict) -> ReelData:
     caption_edges = (node.get("edge_media_to_caption") or {}).get("edges") or []
+    children = (node.get("edge_sidecar_to_children") or {}).get("edges") or []
+    carousel_images, carousel_videos = _split_carousel(
+        shortcode,
+        [(c["node"].get("video_url"), c["node"].get("display_url")) for c in children],
+    )
     return ReelData(
         shortcode=shortcode,
         caption=caption_edges[0]["node"].get("text") if caption_edges else None,
@@ -200,6 +237,8 @@ def parse_embed_media(shortcode: str, node: dict) -> ReelData:
         username=(node.get("owner") or {}).get("username"),
         raw=node,
         source="embed",
+        carousel_image_urls=carousel_images,
+        carousel_video_urls=carousel_videos,
     )
 
 
