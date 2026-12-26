@@ -1,17 +1,19 @@
 from pydantic import BaseModel, Field
 
-from src.enums import Platform
+from src.enums import Modality, Platform
 from src.link_scrapers.scrapers.instagram_common import ReelData
 from src.link_scrapers.scrapers.threads import ThreadsPost
 
 
+class ScrapedMedia(BaseModel):
+    modality: Modality
+    url: str
+
+
 class ScrapedPost(BaseModel):
-    image_urls: list[str] = Field(default_factory=list)
-    video_urls: list[str] = Field(default_factory=list)
+    """A scraped post, whatever the platform; `media` keeps the post's own order."""
 
-    image_local_paths: list[str] = Field(default_factory=list)
-    video_local_paths: list[str] = Field(default_factory=list)
-
+    media: list[ScrapedMedia] = Field(default_factory=list)
     text: str | None = None
     platform: Platform
 
@@ -27,19 +29,17 @@ class ScrapedPost(BaseModel):
 
     @classmethod
     def _from_instagram_reel(cls, data: ReelData) -> "ScrapedPost":
-        if data.carousel_image_urls or data.carousel_video_urls:
-            return cls(
-                image_urls=data.carousel_image_urls,
-                video_urls=data.carousel_video_urls,
-                text=data.caption,
-                platform=Platform.INSTAGRAM,
-            )
-        # A reel's thumbnail is only a preview; it counts as content for photo posts alone.
-        video_urls = [data.video_url] if data.video_url else []
-        image_urls = [data.thumbnail_url] if not video_urls and data.thumbnail_url else []
+        if data.carousel:
+            media = [ScrapedMedia(modality=m.modality, url=m.url) for m in data.carousel]
+        elif data.video_url:
+            media = [ScrapedMedia(modality=Modality.VIDEO, url=data.video_url)]
+        elif data.thumbnail_url:
+            # A reel's thumbnail is only a preview; it counts as content for photo posts alone.
+            media = [ScrapedMedia(modality=Modality.IMAGE, url=data.thumbnail_url)]
+        else:
+            media = []
         return cls(
-            image_urls=image_urls,
-            video_urls=video_urls,
+            media=media,
             text=data.caption,
             platform=Platform.INSTAGRAM,
         )
@@ -47,8 +47,7 @@ class ScrapedPost(BaseModel):
     @classmethod
     def _from_threads_post(cls, data: ThreadsPost) -> "ScrapedPost":
         return cls(
-            image_urls=[m.url for m in data.media if m.kind == "image"],
-            video_urls=[m.url for m in data.media if m.kind == "video"],
+            media=[ScrapedMedia(modality=Modality(m.kind), url=m.url) for m in data.media],
             text=data.text or None,
             platform=Platform.THREADS,
         )

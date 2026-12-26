@@ -2,7 +2,7 @@
 
 ## Purpose
 
-- Lasting media storage over obstore: originals and thumbnails of every stored image and video (Telegram uploads now, link-post downloads next, see `docs/todo.md`). Rows describing them live in Postgres `media_files`
+- Lasting media storage over obstore: originals and thumbnails of every stored image and video (link posts now, Telegram uploads next). Rows describing them live in Postgres `media_files`
 
 ## Ownership
 
@@ -14,7 +14,7 @@
 ## Local Contracts
 
 - Settings: `MEDIA_DIR_PATH` in `db_settings` (default `<repo>/media_data`, gitignored, compose bind mount `./media_data:/app/media_data`). Never under `temp/`
-- Keys are deterministic: storing the same post item again overwrites it in place. Modality is in the name because `media_index` restarts per modality
+- Keys are deterministic: storing the same post item again overwrites it in place. `media_index` alone is unique per post; the modality in the name is for reading
 - obstore rejects keys with `..` or empty segments (`ValueError`); `local_path` checks the same, so a key can never leave the store root
 - `put` never moves or deletes its source; removing the source is the caller's choice (`MediaService.store(remove_source=True)`)
 - `LocalStore` rejects put `attributes` (`NotImplementedError`), so `put` sends `Content-Type` (`src.utils.media.guess_mime`) only to remote stores

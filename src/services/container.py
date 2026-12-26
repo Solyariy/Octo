@@ -76,13 +76,16 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
             RecipeParseWorker(pg_manager, aiohttp_client).running(),
         )
 
+        media = MediaService(pg_manager=pg_manager, storage=storage_manager)
         posts = PostService(
             pg_manager=pg_manager,
             qdrant_manager=qdrant_manager,
             aiohttp_client=aiohttp_client,
             embedder=embedder,
             runner=runner,
+            media=media,
         )
+        await posts.resume_interrupted()
         yield OctoServices(
             posts=posts,
             search=SearchService(
@@ -93,7 +96,7 @@ async def services_lifespan() -> AsyncIterator[OctoServices]:
             tasks=TaskService(pg_manager=pg_manager, posts=posts),
             recipes=RecipeService(pg_manager=pg_manager, worker=recipe_worker),
             users=UserService(pg_manager=pg_manager),
-            media=MediaService(pg_manager=pg_manager, storage=storage_manager),
+            media=media,
             pg_manager=pg_manager,
             aiohttp_client=aiohttp_client,
             embedder=embedder,

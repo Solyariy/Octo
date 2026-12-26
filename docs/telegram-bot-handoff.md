@@ -1,6 +1,6 @@
 # Telegram Bot + Media Storage: Handoff
 
-*Date: 2026-12-18, updated 2026-12-19 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings, local Bot API server, `users.tg_id`, `media_files` and the storage layer done; bot code: only the upload demo `../src/telegram/bot.py`, not wired into Octo*
+*Date: 2026-12-18, updated 2026-12-26 · Purpose: plan a private Telegram bot as a new entry point to Octo (upload images/videos, send social links, search, view in a gallery) and list what Octo needs for it · Status: settings, local Bot API server, `users.tg_id`, `media_files` and the storage layer done; bot code: only the upload demo `../src/telegram/bot.py`, not wired into Octo*
 
 ## 1. Where things stand
 
@@ -14,17 +14,17 @@
 | Area | Fact | Where |
 |---|---|---|
 | Ingestion | `PostService.save` stores post urls as `PENDING` → `PostService.process_pending` claims them as a task → `OmniPipeline.run` on the `BackgroundRunner` (HTTP: `POST /save`, `POST /process/all`) | `src/services/posts.py`, `src/services/omni_pipeline.py` |
-| Pipeline | scrape → download into an `aiofiles` `TemporaryDirectory` under `TEMP_DIR_PATH` → embed → Qdrant upsert → finalize. **The temp dir is deleted after embedding: Octo keeps no media files**, only `posts` rows + vectors | `src/services/omni_pipeline.py` |
+| Pipeline | Storage first (2026-12-26): `LinkLoader` scrapes, downloads and stores a post's caption and media (`posts.text`, `media_files`, then `posts.loaded_at`), then `OmniPipeline` embeds from the stored files → Qdrant upsert → finalize. Loaded posts skip loading on retry; tasks cut off by a stop resume at startup | `src/services/omni_pipeline.py`, `src/services/link_loader.py` |
 | Embedder | EmbeddingGemma 2 (`GEMMA2_OMNI`, 768-d), text + images + video in one space; queries use `prompt_name="SearchQuery"`; every caller holds `EMBED_LOCK` | `src/embedders/` |
 | Video embedding | `num_frames = min(32, ceil(duration_s))`, chosen with `np.linspace` across the **whole** video, so long videos are fully but sparsely covered (5 min → 32 frames, about 1 per 9 s) | `src/embedders/managers/omni_manager.py`, `src/utils/video.py` |
 | Search | `GET /search?q=` → Qdrant grouped by `post_id`, always filtered by `user_id` → posts hydrated from Postgres | `src/api/routes/search.py`, `src/db/qdrant/manager.py` |
 | Qdrant payload | `{user_id, post_id, platform, modality, media_index, created_at}`; point id `uuid5(post_id:modality:media_index)` | `src/db/qdrant/schemas.py` |
-| Postgres | `users(id, email, hashed_password)`; `posts(id, url UNIQUE, platform, status, user_id, created_at)`; plus `tasks`, `task_posts`, `scraper_statuses`, `recipe_parses` | `src/db/postgres/models.py` |
+| Postgres | `users(id, email, hashed_password)`; `posts(id, url, platform, status, user_id, text, loaded_at, created_at)`, unique `(user_id, url)`; plus `tasks`, `task_posts`, `scraper_statuses`, `recipe_parses` | `src/db/postgres/models.py` |
 | Auth | JWT (`POST /auth/token`, `CurrentUserDep`) for user routes; `X-API-Key` for `/api/recipes` | `src/api/auth/` |
 | Platforms | `Platform.THREADS`, `INSTAGRAM`; `YOUTUBE` scraper-only; `TELEGRAM` for bot uploads (2026-12-19), rejected by `/save` | `src/enums.py` |
 | Service layer (2026-12-19) | All business logic sits in `src/services/`, independent of FastAPI: `services_lifespan()` yields `OctoServices` (`posts`, `search`, `tasks`, `recipes`, `users`); methods raise `ServiceError`s (`NotFound`, `Conflict`, `InvalidInput`, `Unauthorized`); background work goes through `BackgroundRunner`. `src.main` publishes it as `app.state.services` | `src/services/container.py`, `src/services/AGENTS.md` |
 | Background-task pattern | `RecipeParseWorker` is a single task owned by `services_lifespan` (`running()` CM, `wake()`) | `src/services/recipe_jobs.py` |
-| Paths | `MODELS_PATH`, `TEMP_DIR_PATH` (+ per-platform subfolders) in `MainSettings`; no lasting media folder exists | `src/settings.py` |
+| Paths | `MODELS_PATH`, `TEMP_DIR_PATH` (+ per-platform subfolders) in `MainSettings`; lasting media in `db_settings.MEDIA_DIR_PATH` | `src/settings.py` |
 
 Telegram platform facts (general knowledge, not re-checked against current Telegram docs this session):
 - Through the cloud Bot API (`api.telegram.org`), `getFile` downloads only files **up to 20 MB**. A self-hosted **local Bot API server** (`telegram-bot-api`, needs `api_id`/`api_hash` from my.telegram.org) raises this to 2 GB and can hand back local file paths.
@@ -39,11 +39,14 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 |---|---|---|---|
 | D1 | The bot is an entry point to Octo, reusing its pipeline, embedder and search | **confirmed** by user | Octo already does the hard part (multimodal RAG) |
 | D2 | Media: images + videos; storage on local disk for the MVP, Google Drive later | **confirmed** by user | — |
-| D3 | Run the bot inside the FastAPI lifespan with **long polling**, following the `RecipeParseWorker` pattern; handlers call services directly, not over HTTP | proposed | No public URL needed for the bot itself; one process; matches the existing lifespan contract |
-| D4 | Telegram uploads become `posts` with `platform=telegram`, `url = "telegram://<file_unique_id>"` | proposed | The existing `UNIQUE(url)` + `on_conflict_do_nothing` dedupes resends for free |
+| D3 | Run the bot inside the FastAPI lifespan with **long polling**, following the `RecipeParseWorker` pattern; handlers call services directly, not over HTTP | **confirmed** by user | No public URL needed for the bot itself; one process; matches the existing lifespan contract |
+| D4 | Telegram uploads become `posts` with `platform=telegram`. Single file: `telegram://<file_unique_id>`; album: `telegram://album/<hash of its file_unique_ids>` (the first file's id alone would drop a new album that starts with a photo sent before) | **confirmed** by user | Unique `(user_id, url)` + `on_conflict_do_nothing` dedupes resends for free |
 | D5 | Lasting media storage on obstore (`src/db/storage/`, `LocalStore` now; a remote obstore store or Drive later) plus a `media_files` table. Rows keep `media_index`, but search does not use it: hits are posts, and their files are looked up by `post_id` | **done**; obstore + `media_index` rule **confirmed** by user | Uploads have no url to re-fetch; the gallery needs originals and thumbnails |
-| D6 | Also keep media downloaded for social-link posts in the same storage | **confirmed** by user; tracked in `docs/todo.md` | Lets the gallery show them and honours the "never re-scrape" preference in root `AGENTS.md` |
-| D7 | One album (`media_group_id`) = one post with several `media_index` items | proposed | Matches Octo's post → media items model; needs a short debounce |
+| D6 | Also keep media downloaded for social-link posts in the same storage | **done** (2026-12-26) | Lets the gallery show them and honours the "never re-scrape" preference in root `AGENTS.md` |
+| D7 | One album (`media_group_id`) = one post, its files numbered by `media_index` in album order | **confirmed** by user | A search hit on any file leads to the whole group through `post_id`; needs a short debounce |
+| D12 | Telegram files fail one by one: the others are stored and embedded, the post ends `FAILED` with a reason per missing file, the bot replies to each failed message and offers **Retry**, which fetches only the missing files into the same post. Link posts stay all or nothing | **confirmed** by user | Uploads are the user's own files; public link urls rarely fail |
+| D13 | `media_group_id` is kept on the post (indexed column) and survives retries, which reuse the stored `file_id` | **confirmed** by user | Finds the group again; an item arriving after the debounce joins its existing post |
+| D14 | Each user can save the same link as their own post | **done** (2026-12-26) | Ownership stays per user (D11) |
 | D8 | Use a local Bot API server from the start | **done** (compose `telegram-bot-api`, `--local`) | Phone videos often pass 20 MB |
 | D11 | Libraries: **separate + shared view**. Each post keeps the sender's `user_id`; the gallery and search can show both linked users' items by filtering Qdrant on `user_id` with `MatchAny` over the linked users. No `libraries` table | **confirmed** by user | Ownership stays per user, both can browse everything, no schema change to `posts` or the Qdrant payload |
 | D9 | Mini App served by Octo's FastAPI, exposed via Tailscale Funnel or Cloudflare Tunnel; no router port-forwarding | proposed | HTTPS without opening the home network |
@@ -55,7 +58,7 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 
 **Data (Alembic revision under `alembic/versions/<year>/<month>/`)**
 - Done (revision `bc73ed48363e`): `users.tg_id BIGINT UNIQUE NULL` + `users.username` (Telegram @username, display only). The bot's allowlist is "has a linked user": `OctoServices.users.by_tg_id(tg_id)` returns the user or raises `UnauthorizedError`. Link with `make admin args="--email ... --password ... --tg-id ... --username ..."`. The user's own id is `746566675` (@Solyanchikk).
-- Done (revision `138be4866095`): `media_files` (`MediaFilePostgres`): `id`, `post_id` FK `ON DELETE CASCADE`, `media_index` (position per modality, as `OmniPipeline` and the Qdrant payload number it; ordering and display only, search never maps through it), `modality`, `storage` (`StorageBackend`: `local`/`gdrive`), `storage_key` (path relative to `MEDIA_DIR_PATH`, or Drive file id), `mime_type`, `size_bytes`, `width`, `height`, `duration_s`, `thumb_key`, `telegram_file_unique_id` (indexed), `created_at`. Unique `(post_id, modality, media_index)` and `(storage, storage_key)`. Read and written through `MediaService` (`upsert_media_file`, `get_media_files_by_post`, `delete_media_files_by_post`, schema `MediaFile`).
+- Done (revision `138be4866095`): `media_files` (`MediaFilePostgres`): `id`, `post_id` FK `ON DELETE CASCADE`, `media_index` (position in the post, images and videos counted together; ordering and display only, search never maps through it), `modality`, `storage` (`StorageBackend`: `local`/`gdrive`), `storage_key` (path relative to `MEDIA_DIR_PATH`, or Drive file id), `mime_type`, `size_bytes`, `width`, `height`, `duration_s`, `thumb_key`, `telegram_file_unique_id` (indexed), `created_at`. Unique `(post_id, media_index)` and `(storage, storage_key)`. Read and written through `MediaService` (`upsert_media_file`, `get_media_files_by_post`, `delete_media_files_by_post`, schema `MediaFile`).
 - Done: `Platform.TELEGRAM` (`'telegram'` added to the Postgres `platform` type by the same revision); `/save` keeps rejecting it because `LinkScraper.classify_platform` never returns it.
 
 **Settings (`MainSettings`)**
@@ -65,12 +68,13 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 
 **Code**
 - Done (2026-12-19): `src/db/storage/` (`StorageManager` over obstore `LocalStore`), `src/utils/media.py` (probe, 480 px JPEG thumbnails via Pillow/PyAV with EXIF and video display rotation applied, HEIC via `pillow-heif`), `src/services/media.py` `MediaService` (`OctoServices.media`). A 309 MB iPhone `.MOV` stores in under 0.5 s (APFS clone).
-- `OmniPipeline`: for `platform=telegram`, skip scrape and download and embed from stored files; for social posts, save downloads into storage instead of the temp dir (D6, `docs/todo.md`).
+- `TelegramLoader` (`src/services/`, next to `LinkLoader`): for posts without `loaded_at`, `getFile` each item not stored yet → `MediaService.store(remove_source=True)`, one `try/except` around both per item (D12), then `mark_post_loaded` when nothing is missing. The `Bot` client is built in `services_lifespan`, because the loader and the polling task share it.
+- Migration: `posts.source_data` (JSON: per item `file_id`, `file_unique_id`, `message_id`, modality, mime type; never returned by the API) and `posts.media_group_id` (indexed, null for links and single files).
 - `src/telegram/` package (an entry point next to `src/api/`, not a service): aiogram 3 dispatcher entered in `src.main`'s lifespan with the same `OctoServices`; handlers bind a fresh `LOG_ID` per update, call service methods (`posts.save` + `posts.process_pending`, `search.search`, `tasks.*`) and turn `ServiceError`s into replies.
 
   | Input | Action |
   |---|---|
-  | photo / video / image-or-video document | `getFile` → post → `MediaService.store(remove_source=True)` → claim + run `OmniPipeline` → reply "saved" |
+  | photo / video / image-or-video document | `PENDING` post with `source_data` → `posts.process_pending` → `TelegramLoader` downloads and stores → reply "saved" or per-file errors + Retry |
   | Instagram/Threads link | same path as `/save` + process |
   | plain text | embed + search → reply with `sendMediaGroup` of the top hits + an "Open gallery" Mini App button |
   | `/gallery` | Mini App button |
@@ -85,8 +89,9 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 ## 5. Gotchas
 
 - `EMBED_LOCK` is shared with `/search`: a large upload batch delays searches. Acceptable for two users.
-- `posts.url` is `NOT NULL UNIQUE`, so a synthetic `telegram://` url is needed (D4).
-- `OmniPipeline` fails a post on any failed download; for uploads, check the file is stored before creating the post.
+- `posts.url` is `NOT NULL` and unique per user, so a synthetic `telegram://` url is needed (D4).
+- The handler only saves the `PENDING` post; the pipeline downloads. A post is therefore never claimed before its files can be fetched, and retries and restarts work the same as for links.
+- One poller per token and one process per database: never run `make up` and the compose `app` together.
 - The Mini App URL must be public, but the media routes must still reject anything without valid `initData` (or JWT).
 - Media can arrive as `message.document` (sent "as File") with a `video/*` or `image/*` mime type; the 309 MB test video did, and the server stored it under `documents/`, not `videos/`.
 - `getFile` returns only after the local server has downloaded the file (18 s for 309 MB): reply first, then download in the background.
@@ -97,12 +102,13 @@ Telegram platform facts (general knowledge, not re-checked against current Teleg
 ## 6. Next steps
 
 - [x] Decide: separate vs shared library → separate + shared view (D11)
-- [ ] Decide D3–D10 (accept or change)
+- [x] Decide D3, D4, D7, D12–D14 (2026-12-26)
+- [ ] Decide D9, D10 (accept or change)
 - [x] Alembic revision: `users.tg_id` + `users.username`; allowlist via `UserService.by_tg_id`
 - [x] Alembic revision: `media_files`, `Platform.TELEGRAM` (`138be4866095`)
 - [x] Storage layer: `src/db/storage/` (obstore `LocalStore`), thumbnails, `MEDIA_DIR_PATH`, `MediaService` (2026-12-19)
-- [ ] Telegram branch in `OmniPipeline`
-- [ ] Link posts keep their downloaded media in storage (D6, `docs/todo.md`)
+- [ ] `TelegramLoader` + migration (`source_data`, `media_group_id`)
+- [x] Link posts keep their downloaded media in storage (D6, 2026-12-26)
 - [x] Local Bot API server on the Mac (compose `telegram-bot-api`; `make up` starts it)
 - [x] `logOut` from the cloud Bot API (2026-12-19)
 - [x] Service layer: business logic moved out of the API routes into `src/services/` (2026-12-19)

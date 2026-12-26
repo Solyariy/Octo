@@ -1,13 +1,14 @@
+"""`OmniPipeline`: claimed posts -> stored caption and media -> vectors in Qdrant.
+
+Loading (`LinkLoader`) puts everything a post has into lasting storage first; embedding reads only
+that storage, so a post loaded once is never fetched from its platform again.
+"""
+
 import asyncio
 import time
 from collections import Counter
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from pathlib import Path
-from urllib.parse import urlparse
 from uuid import UUID
 
-import aiofiles.tempfile
 import aiohttp
 
 from src.db.postgres.manager import PostgresManager
@@ -19,84 +20,75 @@ from src.embedders.locks import EMBED_LOCK
 from src.embedders.managers.omni_manager import OmniEmbeddingManager
 from src.embedders.models import EmbeddersEnum
 from src.enums import Modality
-from src.link_scrapers.manager import LinkScraper
-from src.services.schemas import EmbeddingItem, PipelineStage, PostJob
-from src.settings import main_settings
-from src.utils.basic import describe_error, download_and_save_file
-from src.utils.logs import LoggerMixin
-
-_KNOWN_SUFFIXES = {
-    Modality.IMAGE: ({".jpg", ".jpeg", ".png", ".webp", ".heic"}, ".jpg"),
-    Modality.VIDEO: ({".mp4", ".mov", ".webm", ".mkv"}, ".mp4"),
-}
+from src.services.link_loader import LinkLoader
+from src.services.media import MediaService
+from src.services.pipeline_stages import PipelineStages
+from src.services.schemas import PipelineStage, PostJob
 
 
-def _media_suffix(url: str, modality: Modality) -> str:
-    known, default = _KNOWN_SUFFIXES[modality]
-    suffix = Path(urlparse(url).path).suffix.lower()
-    return suffix if suffix in known else default
-
-
-class OmniPipeline(LoggerMixin):
-    """Scrape -> download -> embed (one call) -> upsert to Qdrant -> set post status.
+class OmniPipeline(PipelineStages):
+    """Load (posts not loaded yet) -> embed (post by post) -> upsert to Qdrant -> set post status.
 
     Takes posts already claimed as `IN_PROCESS`. Failures are isolated per post: a post stops
-    at its first failed stage and the rest continue. A stage-wide failure (embedding, upsert)
-    fails every post still active. Every claimed post ends `SUCCESS` or `FAILED`.
+    at its first failed stage and the rest continue. An exception escaping a stage fails every
+    post still active. Every claimed post ends `SUCCESS` or `FAILED`, except when the run is
+    cancelled: its posts stay `IN_PROCESS` and `PostService.resume_interrupted` runs them again.
     """
 
     EMBEDDER = EmbeddersEnum.GEMMA2_OMNI
 
     def __init__(
-        self,
-        pg_manager: PostgresManager,
-        qdrant_manager: QdrantManager,
-        aiohttp_client: aiohttp.ClientSession,
-        embedder: OmniEmbeddingManager,
+            self,
+            pg_manager: PostgresManager,
+            qdrant_manager: QdrantManager,
+            aiohttp_client: aiohttp.ClientSession,
+            embedder: OmniEmbeddingManager,
+            media: MediaService,
     ):
         """`embedder` is the app-scoped `EMBEDDER` instance, already loaded in the lifespan."""
         self.pg_manager = pg_manager
         self.qdrant_manager = qdrant_manager
-        self.aiohttp_client = aiohttp_client
         self.embedder = embedder
-        self.link_scraper = LinkScraper(aiohttp_client, pg_manager)
+        self.media = media
+        self.link_loader = LinkLoader(
+            pg_manager=pg_manager,
+            aiohttp_client=aiohttp_client,
+            media=media,
+        )
 
     async def run(
-        self,
-        task_id: UUID,
-        posts: list[Post],
-        user_info: UserInfo,
+            self,
+            task_id: UUID,
+            posts: list[Post],
+            user_info: UserInfo,
     ) -> None:
-        """Never raises: it runs as a background task, so every outcome ends up in logs and DB."""
+        """Never raises but on cancellation: it runs as a background task, so every outcome ends
+        up in logs and DB."""
         jobs = [PostJob(post=post) for post in posts]
+        to_load = [job for job in jobs if job.post.loaded_at is None]
         started = time.perf_counter()
         self.log_info(
             "Pipeline started",
             user_id=str(user_info.id),
             task_id=str(task_id),
             posts=len(jobs),
+            already_loaded=len(jobs) - len(to_load),
             embedder=self.EMBEDDER.value,
         )
-        vectors: list[QdrantVector] = []
         try:
-            async with self._stage(PipelineStage.SCRAPE, jobs):
-                await self._scrape(jobs)
-
-            main_settings.TEMP_DIR_PATH.mkdir(parents=True, exist_ok=True)
-            async with aiofiles.tempfile.TemporaryDirectory(
-                dir=main_settings.TEMP_DIR_PATH, prefix="omni_"
-            ) as temp_dir:
-                async with self._stage(PipelineStage.DOWNLOAD, jobs):
-                    await self._download(jobs, Path(temp_dir))
-                async with self._stage(PipelineStage.EMBED, jobs):
-                    vectors = await self._embed(jobs)
-
+            if to_load:
+                await self.link_loader.load(to_load)
+            async with self._stage(PipelineStage.EMBED, jobs):
+                await self._embed(jobs)
             async with self._stage(PipelineStage.STORE, jobs):
-                await self._store(
-                    jobs,
-                    vectors,
-                    user_info,
-                )
+                await self._store(jobs, user_info)
+        except asyncio.CancelledError:
+            self.log_warning(
+                "Pipeline cancelled; its posts stay in_process until the next start",
+                task_id=str(task_id),
+                posts=len(jobs),
+            )
+            raise
         except Exception as e:
             self.log_error("Pipeline crashed outside a stage", error=e)
             for job in self._active(jobs):
@@ -105,131 +97,39 @@ class OmniPipeline(LoggerMixin):
                     PipelineStage.FINALIZE,
                     e,
                 )
-        finally:
-            await self._finalize(
-                task_id,
-                jobs,
-                started,
-            )
-
-    # --- stages ---------------------------------------------------------------------------
-
-    async def _scrape(self, jobs: list[PostJob]) -> None:
-        active = self._active(jobs)
-        results = await self.link_scraper.scrap_bulk([job.post.url for job in active])
-        for job, result in zip(
-            active,
-            results,
-            strict=True,
-        ):
-            if isinstance(result, BaseException):
-                self._fail(
-                    job,
-                    PipelineStage.SCRAPE,
-                    result,
-                )
-                continue
-            if not (result.text or result.image_urls or result.video_urls):
-                self._fail(
-                    job,
-                    PipelineStage.SCRAPE,
-                    "empty_post: no text, images or videos",
-                )
-                continue
-            job.scraped = result
-            if result.text:
-                job.items.append(
-                    self._item(
-                        job,
-                        Modality.TEXT,
-                        0,
-                        result.text,
-                    )
-                )
-            self.log_info(
-                "Post scraped",
-                post_id=str(job.post.id),
-                platform=job.post.platform,
-                has_text=bool(result.text),
-                images=len(result.image_urls),
-                videos=len(result.video_urls),
-            )
-
-    async def _download(self, jobs: list[PostJob], temp_dir: Path) -> None:
-        targets: list[tuple[PostJob, Modality, int, str, Path]] = []
-        for job in self._active(jobs):
-            for modality, urls in (
-                (Modality.IMAGE, job.scraped.image_urls),
-                (Modality.VIDEO, job.scraped.video_urls),
-            ):
-                for index, url in enumerate(urls):
-                    name = f"{job.post.id}_{modality}_{index:02d}{_media_suffix(url, modality)}"
-                    targets.append((job, modality, index, url, temp_dir / name))
-
-        results = await asyncio.gather(
-            *[
-                download_and_save_file(
-                    url=url,
-                    destination=destination,
-                    aiohttp_client=self.aiohttp_client,
-                )
-                for _, _, _, url, destination in targets
-            ],
-            return_exceptions=True,
+        await self._finalize(
+            task_id,
+            jobs,
+            started,
         )
 
-        downloaded: Counter[str] = Counter()
-        for (job, modality, index, url, destination), result in zip(
-            targets,
-            results,
-            strict=True,
-        ):
-            if isinstance(result, BaseException):
-                if job.is_active:
-                    self._fail(
-                        job,
-                        PipelineStage.DOWNLOAD,
-                        result,
-                        url=url,
-                        modality=modality,
-                    )
-                continue
-            local_paths = (
-                job.scraped.image_local_paths
-                if modality == Modality.IMAGE
-                else job.scraped.video_local_paths
-            )
-            local_paths.append(str(destination))
-            job.items.append(
-                self._item(
-                    job,
-                    modality,
-                    index,
-                    str(destination),
-                )
-            )
-            downloaded[str(job.post.id)] += 1
-
+    async def _embed(self, jobs: list[PostJob]) -> None:
+        """One model call per post: a broken file fails only its post, and searches waiting for
+        `EMBED_LOCK` get in between posts."""
         for job in self._active(jobs):
-            self.log_info(
-                "Post media downloaded",
-                post_id=str(job.post.id),
-                files=downloaded[str(job.post.id)],
-                bytes=sum(Path(p).stat().st_size for p in job.scraped.image_local_paths)
-                + sum(Path(p).stat().st_size for p in job.scraped.video_local_paths),
-            )
+            try:
+                job.vectors = await self._embed_post(job.post)
+            except Exception as e:
+                self._fail(
+                    job,
+                    PipelineStage.EMBED,
+                    e,
+                )
 
-    async def _embed(self, jobs: list[PostJob]) -> list[QdrantVector]:
-        items = [item for job in self._active(jobs) for item in job.items]
+    async def _embed_post(self, post: Post) -> list[QdrantVector]:
+        items = [(Modality.TEXT, 0, post.text)] if post.text else []
+        items += [
+            (row.modality, row.media_index, str(self.media.local_path(row)))
+            for row in await self.media.list_for_post(post.id)
+        ]
         if not items:
-            return []
+            raise RuntimeError("Post is loaded but has no text or media stored")
         self.log_info(
-            "Embedding batch",
-            items=len(items),
-            by_modality=dict(Counter(str(item.modality) for item in items)),
+            "Embedding post",
+            post_id=str(post.id),
+            by_modality=dict(Counter(str(modality) for modality, _, _ in items)),
         )
-        inputs = [(item.modality, item.content) for item in items]
-        created_at = {job.post.id: job.post.created_at for job in self._active(jobs)}
+        inputs = [(modality, content) for modality, _, content in items]
 
         def encode():
             with EMBED_LOCK:
@@ -239,50 +139,38 @@ class OmniPipeline(LoggerMixin):
         embeddings = await asyncio.to_thread(encode)
         return [
             QdrantVector(
-                post_id=str(item.post_id),
-                platform=item.platform,
-                modality=item.modality,
-                media_index=item.media_index,
-                created_at=created_at[item.post_id],
+                post_id=str(post.id),
+                platform=post.platform,
+                modality=modality,
+                media_index=media_index,
+                created_at=post.created_at,
                 vector=embedding,
             )
-            for item, embedding in zip(
+            for (modality, media_index, _), embedding in zip(
                 items,
                 embeddings,
                 strict=True,
             )
         ]
 
-    async def _store(
-        self,
-        jobs: list[PostJob],
-        vectors: list[QdrantVector],
-        user_info: UserInfo,
-    ) -> None:
-        if not vectors:
+    async def _store(self, jobs: list[PostJob], user_info: UserInfo) -> None:
+        active = self._active(jobs)
+        if not active:
             return
         await self.qdrant_manager.upsert_vectors(
             collection=get_collection(self.EMBEDDER),
-            vectors=vectors,
+            vectors=[vector for job in active for vector in job.vectors],
             user_info=user_info,
         )
-        # Every active job reached this point with at least one embedded item.
-        for job in self._active(jobs):
+        for job in active:
             job.stored = True
 
     async def _finalize(
-        self,
-        task_id: UUID,
-        jobs: list[PostJob],
-        started: float,
+            self,
+            task_id: UUID,
+            jobs: list[PostJob],
+            started: float,
     ) -> None:
-        for job in jobs:
-            if not job.stored and job.is_active:
-                self._fail(
-                    job,
-                    PipelineStage.FINALIZE,
-                    "interrupted before vectors were stored",
-                )
         succeeded = [job.post.id for job in jobs if job.stored]
         failures = {
             job.post.id: (str(job.failed_stage), job.error or "unknown error")
@@ -297,7 +185,7 @@ class OmniPipeline(LoggerMixin):
             )
         except Exception as e:
             self.log_error(
-                "Could not persist post statuses; rows stay in_process",
+                "Could not persist post statuses; rows stay in_process until the next start",
                 error=e,
                 task_id=str(task_id),
                 post_ids=[str(job.post.id) for job in jobs],
@@ -312,83 +200,4 @@ class OmniPipeline(LoggerMixin):
                 Counter(str(job.failed_stage) for job in jobs if job.failed_stage)
             ),
             duration_ms=round((time.perf_counter() - started) * 1000),
-        )
-
-    # --- helpers --------------------------------------------------------------------------
-
-    @asynccontextmanager
-    async def _stage(
-        self,
-        stage: PipelineStage,
-        jobs: list[PostJob],
-    ) -> AsyncIterator[None]:
-        """Log the stage's span; a stage-wide exception fails every post still active."""
-        active_before = len(self._active(jobs))
-        started = time.perf_counter()
-        self.log_info(
-            "Stage started",
-            stage=stage,
-            active_posts=active_before,
-        )
-        try:
-            yield
-        except Exception as e:
-            self.log_error(
-                "Stage failed",
-                error=e,
-                stage=stage,
-                active_posts=active_before,
-            )
-            for job in self._active(jobs):
-                self._fail(
-                    job,
-                    stage,
-                    e,
-                )
-        active_after = len(self._active(jobs))
-        self.log_info(
-            "Stage finished",
-            stage=stage,
-            active_posts=active_after,
-            failed_in_stage=active_before - active_after,
-            duration_ms=round((time.perf_counter() - started) * 1000),
-        )
-
-    @staticmethod
-    def _active(jobs: list[PostJob]) -> list[PostJob]:
-        return [job for job in jobs if job.is_active]
-
-    @staticmethod
-    def _item(
-        job: PostJob,
-        modality: Modality,
-        index: int,
-        content: str,
-    ) -> EmbeddingItem:
-        return EmbeddingItem(
-            post_id=job.post.id,
-            platform=job.post.platform,
-            modality=modality,
-            media_index=index,
-            content=content,
-        )
-
-    def _fail(
-        self,
-        job: PostJob,
-        stage: PipelineStage,
-        error: BaseException | str,
-        **context,
-    ) -> None:
-        job.failed_stage = stage
-        job.error = describe_error(error)
-        self.log_warning(
-            "Post failed",
-            post_id=str(job.post.id),
-            url=job.post.url,
-            platform=job.post.platform,
-            stage=stage,
-            reason=job.error,
-            error=error if isinstance(error, BaseException) else None,
-            **context,
         )

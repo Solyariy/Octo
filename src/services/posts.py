@@ -1,6 +1,7 @@
 """`PostService`: a user's posts in lifecycle order: save urls, process every pending one, read
 one back. Processing runs `OmniPipeline` on the `BackgroundRunner`, so callers return at once."""
 
+import contextvars
 from uuid import UUID
 
 import aiohttp
@@ -11,13 +12,17 @@ from src.db.qdrant.manager import QdrantManager
 from src.embedders.managers.omni_manager import OmniEmbeddingManager
 from src.services.background import BackgroundRunner
 from src.services.errors import NotFoundError
+from src.services.media import MediaService
 from src.services.omni_pipeline import OmniPipeline
-from src.services.schemas import InputPost, ProcessingAccepted
+from src.services.schemas import InputPost, PipelineStage, ProcessingAccepted
+from src.settings import LOG_ID
 from src.utils.annotations import StrUUID
 from src.utils.logs import LoggerMixin
 from src.utils.order import get_log_id
 
 POST_NOT_FOUND = "Post not found"
+# Restarts that may pick the same task up again before its posts are marked failed.
+MAX_RESUMES = 3
 
 
 class PostService(LoggerMixin):
@@ -28,6 +33,7 @@ class PostService(LoggerMixin):
             aiohttp_client: aiohttp.ClientSession,
             embedder: OmniEmbeddingManager,
             runner: BackgroundRunner,
+            media: MediaService,
     ):
         self._pg = pg_manager
         self._pipeline = OmniPipeline(
@@ -35,11 +41,12 @@ class PostService(LoggerMixin):
             qdrant_manager=qdrant_manager,
             aiohttp_client=aiohttp_client,
             embedder=embedder,
+            media=media,
         )
         self._runner = runner
 
     async def save(self, user: UserInfo, posts: list[InputPost]) -> list[Post]:
-        """Insert as `PENDING`; urls already stored are skipped and absent from the result."""
+        """Insert as `PENDING`; urls this user already saved are skipped, absent from the result."""
         self.log_info(
             "Saving posts",
             user_id=str(user.id),
@@ -93,6 +100,39 @@ class PostService(LoggerMixin):
             ),
             name=f"omni-pipeline-{task_id}",
         )
+
+    async def resume_interrupted(self) -> None:
+        """Run again every task a previous process left unfinished, under its original `log_id`.
+
+        Called once at startup, before anything else starts tasks: any `IN_PROCESS` post found
+        then belongs to a process that is gone. Loaded posts go straight to embedding, and vector
+        ids are fixed, so running a task twice is harmless. After `MAX_RESUMES` its posts fail
+        instead (`POST /api/tasks/{id}/retry` still works).
+        """
+        for task in await self._pg.resume_interrupted_tasks():
+            if task.resume_count > MAX_RESUMES:
+                error = f"interrupted {task.resume_count} times by the service stopping"
+                await self._pg.finish_task(
+                    task_id=task.id,
+                    succeeded=[],
+                    failures={p.id: (PipelineStage.FINALIZE.value, error) for p in task.posts},
+                )
+                continue
+            self.log_info(
+                "Resuming interrupted task",
+                task_id=str(task.id),
+                request_id=task.request_id,
+                posts=len(task.posts),
+                resume_count=task.resume_count,
+            )
+            context = contextvars.copy_context()
+            context.run(LOG_ID.set, task.request_id)
+            context.run(
+                self.start_task,
+                task.id,
+                task.posts,
+                task.user,
+            )
 
     async def get(self, user: UserInfo, post_id: StrUUID) -> Post:
         """The user's post; `NotFoundError` for a missing one and another user's alike."""

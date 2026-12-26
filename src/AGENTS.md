@@ -7,7 +7,7 @@
 ## Ownership
 
 - Owns `main.py` (FastAPI app, `lifespan` that publishes `services_lifespan`, error handlers, uvicorn entrypoint), `settings.py` (`MainSettings`, `DBSettings`, `LOG_ID`) and `enums.py` (shared `StrEnum`s, e.g. `Platform`; `Platform.YOUTUBE` exists for `ScraperStatusError` only and `Platform.TELEGRAM` for bot uploads (`telegram://<file_unique_id>` urls); `LinkScraper.classify_platform` returns neither, so `/save` rejects both. `StorageBackend` (`local`/`gdrive`) names where a `media_files` row's bytes live)
-- `telegram/bot.py` — temporary hand-run demo (`uv run python -m src.bot`) that checks Telegram uploads reach `TELEGRAM_FILES_PATH`; it stores nothing in Octo. Delete it once `src/telegram/` exists
+- `telegram/bot.py` — temporary hand-run demo (`uv run python -m src.telegram.bot`) that checks Telegram uploads reach `TELEGRAM_FILES_PATH`; it stores nothing in Octo. Replace it with the real bot
 - Owns cross-package conventions listed below; delegates domain detail to `api/`, `db/`, `embedders/`, `link_scrapers/`, `recipe_parser/`, `services/`, `utils/`
 
 ## Local Contracts

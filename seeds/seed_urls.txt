@@ -1,5 +1,5 @@
 # Seed post urls for `make seed`: one url per line, blank lines and `#` comments are ignored.
-# Keep urls free of share/tracking query params, so the unique `posts.url` dedups them.
+# Keep urls free of share/tracking query params, so the unique (user_id, url) on `posts` dedups them.
 https://www.instagram.com/reel/DfLSMIcz3BM/
 https://www.instagram.com/reel/DfaYakrppqn/
 https://www.instagram.com/reel/DfU6xmquN04/

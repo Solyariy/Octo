@@ -23,9 +23,9 @@
 
 ## Work Guidance
 
-- `POST /save` takes a non-empty list of `InputPost`. Any url no scraper supports fails the whole request with `422`. Rows are inserted as `PENDING` with `on_conflict_do_nothing` on the unique `url`, so duplicates are skipped and absent from the returned ids
+- `POST /save` takes a non-empty list of `InputPost`. Any url no scraper supports fails the whole request with `422`. Rows are inserted as `PENDING` with `on_conflict_do_nothing` on the unique `(user_id, url)`, so urls this user already saved are skipped and absent from the returned ids
 - `POST /process/all` atomically claims the user's `PENDING` posts as `IN_PROCESS` and records the batch as a `tasks` row tagged with its `log_id`. It returns `202 ProcessingAccepted(log_id, task_id, post_ids)` and runs `OmniPipeline.run` on the `BackgroundRunner`, or returns `200` with `task_id: null` and empty `post_ids` when nothing is pending. Progress is visible through logs (`log_id`), `GET /api/tasks/{task_id}` and `GET /posts/{post_id}`
-- `GET /posts/{post_id}` returns the caller's `Post`, else `404 Post not found`
+- `GET /posts/{post_id}` returns the caller's `Post` (with `text` and `loaded_at` once its media is stored), else `404 Post not found`
 - `GET /search?q=` (`SearchService.search`) embeds `q` with the shared embedder (`prompt_name="SearchQuery"`, under `EMBED_LOCK`, in a thread), ranks the caller's posts in Qdrant by best-matching point with `PointFilter` applied there, then hydrates them from Postgres (rows gone from Postgres are dropped). `page * size` above `SEARCH_MAX_DEPTH` (1000) answers 422, because grouped queries re-rank every earlier page
 - `GET /api/tasks` pages the caller's tasks newest first (`Params`, `TaskPage` with `total`). `GET /api/tasks/{task_id}` returns `TaskDetail`: every post with its `status`, failed `stage` and `error` in that task, else `404 Task not found`
 - `POST /api/tasks/{task_id}/retry` answers `409` unless the task's status is `failed`, then re-claims its posts still `FAILED` as a new task and returns `202 ProcessingAccepted` with the new `task_id`; `409 No failed posts left to retry` when none remain

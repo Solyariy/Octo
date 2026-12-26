@@ -4,15 +4,22 @@ dataclass, the per-post error, shortcode parsing and the downloader."""
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import aiohttp
 
+from src.enums import Modality
 from src.link_scrapers.settings import instagram_settings
 from src.utils.basic import download_and_save_file
 
 
 class InstagramFetchError(Exception):
     pass
+
+
+class CarouselItem(NamedTuple):
+    modality: Modality
+    url: str
 
 
 @dataclass
@@ -28,9 +35,8 @@ class ReelData:
     source: str | None = None
     video_local_path: Path | None = None
     caption_local_path: Path | None = None
-    # Every carousel item in post order, split by kind; both empty for a single photo or video.
-    carousel_image_urls: list[str] = field(default_factory=list)
-    carousel_video_urls: list[str] = field(default_factory=list)
+    # Every carousel item in post order; empty for a single photo or video.
+    carousel: list[CarouselItem] = field(default_factory=list)
 
 
 def extract_shortcode(url_or_code: str) -> str:

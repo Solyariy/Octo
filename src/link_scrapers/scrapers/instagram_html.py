@@ -16,9 +16,10 @@ from collections.abc import Iterator
 import aiohttp
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from src.enums import Platform
+from src.enums import Modality, Platform
 from src.link_scrapers.errors import ScraperStatusError
 from src.link_scrapers.scrapers.instagram_common import (
+    CarouselItem,
     InstagramFetchError,
     ReelData,
     extract_shortcode,
@@ -181,27 +182,30 @@ def _node_urls(node: dict) -> tuple[str | None, str | None]:
     return video_url, _largest_image_url(candidates)
 
 
-def _split_carousel(
+def _carousel(
         shortcode: str,
         items: list[tuple[str | None, str | None]],
-) -> tuple[list[str], list[str]]:
-    """(image urls, video urls) from each item's (video url, image url), order kept."""
-    images = [image for video, image in items if image and not video]
-    videos = [video for video, _ in items if video]
-    if len(images) + len(videos) < len(items):
+) -> list[CarouselItem]:
+    """Each item's (video url, image url) as one `CarouselItem`, order kept."""
+    carousel = [
+        CarouselItem(Modality.VIDEO, video) if video else CarouselItem(Modality.IMAGE, image)
+        for video, image in items
+        if video or image
+    ]
+    if len(carousel) < len(items):
         Logger.warning(
             event="[instagram_html]",
             msg="carousel items without media",
             shortcode=shortcode,
             items=len(items),
-            found=len(images) + len(videos),
+            found=len(carousel),
         )
-    return images, videos
+    return carousel
 
 
 def parse_permalink_media(shortcode: str, node: dict) -> ReelData:
     video_url, thumbnail_url = _node_urls(node)
-    carousel_images, carousel_videos = _split_carousel(
+    carousel = _carousel(
         shortcode,
         [_node_urls(item) for item in node.get("carousel_media") or []],
     )
@@ -215,15 +219,14 @@ def parse_permalink_media(shortcode: str, node: dict) -> ReelData:
         username=(node.get("user") or {}).get("username"),
         raw=node,
         source="permalink",
-        carousel_image_urls=carousel_images,
-        carousel_video_urls=carousel_videos,
+        carousel=carousel,
     )
 
 
 def parse_embed_media(shortcode: str, node: dict) -> ReelData:
     caption_edges = (node.get("edge_media_to_caption") or {}).get("edges") or []
     children = (node.get("edge_sidecar_to_children") or {}).get("edges") or []
-    carousel_images, carousel_videos = _split_carousel(
+    carousel = _carousel(
         shortcode,
         [(c["node"].get("video_url"), c["node"].get("display_url")) for c in children],
     )
@@ -237,8 +240,7 @@ def parse_embed_media(shortcode: str, node: dict) -> ReelData:
         username=(node.get("owner") or {}).get("username"),
         raw=node,
         source="embed",
-        carousel_image_urls=carousel_images,
-        carousel_video_urls=carousel_videos,
+        carousel=carousel,
     )
 
 

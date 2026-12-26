@@ -1,6 +1,6 @@
 """Demo Telegram bot: checks that uploads travel Telegram -> local Bot API server -> this disk.
 
-Run with `uv run python -m src.bot` while the compose `telegram-bot-api` service is up. It stores
+Run with `uv run python -m src.telegram.bot` while the compose `telegram-bot-api` service is up. It stores
 nothing in Octo: received files stay in `TELEGRAM_FILES_PATH`.
 """
 

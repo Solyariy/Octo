@@ -1,12 +1,11 @@
 from enum import StrEnum
-from uuid import UUID
 
 from pydantic import BaseModel, Field, computed_field, field_validator
 
 from src.db.postgres.schemas import Post
+from src.db.qdrant.schemas import QdrantVector
 from src.enums import Modality, Platform, ProcessingStatus
 from src.link_scrapers.manager import LinkScraper
-from src.link_scrapers.schemas import ScrapedPost
 from src.recipe_parser.recipe.schemas import ParsePath, Recipe
 from src.utils.annotations import StrUUID
 
@@ -31,7 +30,8 @@ class InputPost(BaseModel):
 
 
 class SearchHit(BaseModel):
-    """One post ranked by its best-matching point (caption, image or video)."""
+    """One post ranked by its best-matching point: the caption (`text`, `media_index` 0) or the
+    media item at `media_index` in the post."""
 
     post: Post
     score: float
@@ -49,29 +49,21 @@ class PipelineConfigInfo(BaseModel):
 
 
 class PipelineStage(StrEnum):
+    # Loading a link post (`LinkLoader`); `SAVE` puts its caption and media in lasting storage.
     SCRAPE = "scrape"
     DOWNLOAD = "download"
+    SAVE = "save"
+    # Every post (`OmniPipeline`); `STORE` upserts the vectors to Qdrant.
     EMBED = "embed"
     STORE = "store"
     FINALIZE = "finalize"
-
-
-class EmbeddingItem(BaseModel):
-    """One thing to embed: the post caption (text) or a downloaded image/video (local path)."""
-
-    post_id: UUID
-    platform: Platform
-    modality: Modality
-    media_index: int
-    content: str
 
 
 class PostJob(BaseModel):
     """Per-post pipeline state; a job stops at its first failed stage."""
 
     post: Post
-    scraped: ScrapedPost | None = None
-    items: list[EmbeddingItem] = Field(default_factory=list)
+    vectors: list[QdrantVector] = Field(default_factory=list)
     failed_stage: PipelineStage | None = None
     error: str | None = None
     stored: bool = False

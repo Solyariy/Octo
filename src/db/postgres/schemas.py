@@ -31,6 +31,8 @@ class Post(BaseModel):
     url: str
     platform: Platform
     status: ProcessingStatus
+    text: str | None = None
+    loaded_at: datetime | None = None
     created_at: datetime
 
 
@@ -68,6 +70,16 @@ class TaskPost(BaseModel):
 
 class TaskDetail(Task):
     posts: list[TaskPost]
+
+
+class InterruptedTask(BaseModel):
+    """A task a stopped process left unfinished, with everything needed to run it again."""
+
+    id: UUID
+    request_id: str
+    resume_count: int
+    user: UserInfo
+    posts: list[Post]
 
 
 class ScraperStatus(BaseModel):

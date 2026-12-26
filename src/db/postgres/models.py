@@ -28,19 +28,31 @@ class UserPostgres(Base):
 
 class PostPostgres(Base):
     __tablename__ = "posts"
+    __table_args__ = (
+        # Per user: two users can each save the same link.
+        UniqueConstraint(
+            "user_id",
+            "url",
+            name="posts_user_id_url_key",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
     )
-    url: Mapped[str] = mapped_column(unique=True)
+    url: Mapped[str]
     platform: Mapped[Platform]
     status: Mapped[ProcessingStatus] = mapped_column(default=ProcessingStatus.PENDING)
     user_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("users.id"),
     )
+    # The caption, stored with the media and embedded from here; None when the post has none.
+    text: Mapped[str | None] = mapped_column(Text)
+    # Set once the text and every media file are stored; a post that has it is never loaded again.
+    loaded_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -51,9 +63,8 @@ class MediaFilePostgres(Base):
     __table_args__ = (
         UniqueConstraint(
             "post_id",
-            "modality",
             "media_index",
-            name="media_files_post_id_modality_media_index_key",
+            name="media_files_post_id_media_index_key",
         ),
         UniqueConstraint(
             "storage",
@@ -67,13 +78,13 @@ class MediaFilePostgres(Base):
         primary_key=True,
         default=uuid.uuid4,
     )
-    # Lookups by post use the leading column of the (post_id, modality, media_index) key.
+    # Lookups by post use the leading column of the (post_id, media_index) key.
     post_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("posts.id", ondelete="CASCADE"),
     )
-    # Position among the post's items of this modality, numbered as `OmniPipeline` and the
-    # Qdrant payload do; ordering and display only, search never maps through it.
+    # Position in the post, images and videos counted together from 0, as in the Qdrant payload;
+    # ordering and display only, search never maps through it.
     media_index: Mapped[int]
     modality: Mapped[Modality]
     storage: Mapped[StorageBackend] = mapped_column(default=StorageBackend.LOCAL)
@@ -110,6 +121,9 @@ class TaskPostgres(Base):
     )
     success_count: Mapped[int] = mapped_column(default=0, server_default="0")
     failed_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Restarts that picked this task up again; capped so a post that kills the process cannot
+    # keep the service from starting (`PostService.resume_interrupted`).
+    resume_count: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

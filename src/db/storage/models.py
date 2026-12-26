@@ -1,8 +1,8 @@
 """Object key layout of the media store.
 
 `media/<user_id>/<YYYY-MM>/<post_id>_<modality>_<media_index:02d><suffix>` for originals and the
-same path under `thumbs/` with `.jpg` for thumbnails. Modality is part of the name because
-`media_index` restarts per modality. Keys are deterministic, so storing an item again overwrites it.
+same path under `thumbs/` with `.jpg` for thumbnails. `media_index` is the
+item's position in the post; the modality is only there for reading. Keys are deterministic, so storing an item again overwrites it.
 """
 
 import re

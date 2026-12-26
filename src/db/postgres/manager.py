@@ -16,6 +16,7 @@ from src.db.postgres.models import (
     UserPostgres,
 )
 from src.db.postgres.schemas import (
+    InterruptedTask,
     MediaFile,
     Post,
     PostIdUrl,
@@ -119,7 +120,7 @@ class PostgresManager(LoggerMixin):
         posts: list[InputPost],
         user_info: UserInfo,
     ) -> list[Post]:
-        """Insert as `PENDING`; urls that already exist are skipped and absent from the result."""
+        """Insert as `PENDING`; urls this user already has are skipped, absent from the result."""
         stmt = (
             insert(PostPostgres)
             .values(
@@ -326,6 +327,47 @@ class PostgresManager(LoggerMixin):
             failed=len(failures),
         )
 
+    async def resume_interrupted_tasks(self) -> list[InterruptedTask]:
+        """Tasks with posts still `IN_PROCESS`, oldest first, each `resume_count` incremented.
+
+        `finish_task` writes all of a task's outcomes at once, so an interrupted task has every
+        post still `IN_PROCESS`. Call it only before this process starts any task of its own.
+        """
+        unfinished = select(TaskPostPostgres.task_id).where(
+            TaskPostPostgres.status == ProcessingStatus.IN_PROCESS,
+        )
+        stmt = (
+            update(TaskPostgres)
+            .where(TaskPostgres.id.in_(unfinished))
+            .values(resume_count=TaskPostgres.resume_count + 1)
+            .returning(TaskPostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        interrupted = []
+        for task in sorted(res.scalars(), key=lambda t: t.created_at):
+            detail = await self.get_task_detail(user_id=task.user_id, task_id=task.id)
+            interrupted.append(
+                InterruptedTask(
+                    id=task.id,
+                    request_id=task.request_id,
+                    resume_count=task.resume_count,
+                    user=await self.get_user_by_id(task.user_id),
+                    posts=[item.post for item in detail.posts],
+                )
+            )
+        return interrupted
+
+    async def mark_post_loaded(self, post_id: StrUUID, text: str | None) -> Post:
+        """Store the caption and set `loaded_at`; call it once every media file is stored."""
+        stmt = (
+            update(PostPostgres)
+            .where(PostPostgres.id == post_id)
+            .values(text=text, loaded_at=func.now())
+            .returning(PostPostgres)
+        )
+        res = await self.__exec(stmt, commit=True)
+        return Post.model_validate(res.scalar_one())
+
     @staticmethod
     def _task_select():
         total = (
@@ -459,8 +501,9 @@ class PostgresManager(LoggerMixin):
         thumb_key: str | None = None,
         telegram_file_unique_id: str | None = None,
     ) -> MediaFile:
-        """Insert, or replace every stored field of the post's existing (modality, media_index)."""
+        """Insert, or replace every stored field of the post's existing `media_index` item."""
         fields = {
+            "modality": modality,
             "storage": storage,
             "storage_key": storage_key,
             "size_bytes": size_bytes,
@@ -475,12 +518,11 @@ class PostgresManager(LoggerMixin):
             insert(MediaFilePostgres)
             .values(
                 post_id=post_id,
-                modality=modality,
                 media_index=media_index,
                 **fields,
             )
             .on_conflict_do_update(
-                constraint="media_files_post_id_modality_media_index_key",
+                constraint="media_files_post_id_media_index_key",
                 set_=fields,
             )
             .returning(MediaFilePostgres)
@@ -489,10 +531,11 @@ class PostgresManager(LoggerMixin):
         return MediaFile.model_validate(res.scalar_one())
 
     async def get_media_files_by_post(self, post_id: StrUUID) -> list[MediaFile]:
+        """The post's items in their original order."""
         stmt = (
             select(MediaFilePostgres)
             .where(MediaFilePostgres.post_id == post_id)
-            .order_by(MediaFilePostgres.modality, MediaFilePostgres.media_index)
+            .order_by(MediaFilePostgres.media_index)
         )
         res = await self.__exec(stmt, commit=False)
         return [MediaFile.model_validate(row) for row in res.scalars()]

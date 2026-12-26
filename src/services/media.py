@@ -41,7 +41,7 @@ class MediaService(LoggerMixin):
             telegram_file_unique_id: str | None = None,
             remove_source: bool = False,
     ) -> MediaFile:
-        """Copy `source` into the store as the post's `modality` item `media_index` and record it.
+        """Copy `source` into the store as the post's item `media_index` and record it.
 
         Storing the same item again replaces its object, thumbnail and row. Probe or thumbnail
         failures only leave those fields empty. `remove_source` deletes `source` once the row is
@@ -64,7 +64,7 @@ class MediaService(LoggerMixin):
             (
                 row
                 for row in await self._pg.get_media_files_by_post(post.id)
-                if row.modality == modality and row.media_index == media_index
+                if row.media_index == media_index
             ),
             None,
         )

@@ -41,6 +41,20 @@ def guess_mime(path: Path | str) -> str:
     return mime or DEFAULT_MIME
 
 
+def with_real_image_suffix(path: Path) -> Path:
+    """Rename an image after its actual format, whatever its name says (Instagram serves JPEGs
+    under `.png` urls); returns the new path, or `path` when the format is unknown."""
+    try:
+        with open_image(path) as image:
+            mime = image.get_format_mimetype()
+    except OSError:
+        return path
+    suffix = mimetypes.guess_extension(mime) if mime else None
+    if suffix is None or guess_mime(path) == mime:
+        return path
+    return path.rename(path.with_suffix(suffix))
+
+
 def probe_image(path: Path | str) -> MediaProbe:
     """Display size, EXIF orientation applied."""
     with open_image(path) as image:
