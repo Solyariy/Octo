@@ -19,8 +19,10 @@ class MainSettings(BaseSettings):
     THREADS_TEMP_DIR_PATH: Path = TEMP_DIR_PATH / "threads"
     YOUTUBE_TEMP_DIR_PATH: Path = TEMP_DIR_PATH / "youtube"
     RECIPES_TEMP_DIR_PATH: Path = TEMP_DIR_PATH / "recipes"
+    LOGS_PATH: Path = ROOT_PATH / "logs"
+    LOG_CONSOLE_LEVEL: str = "DEBUG"
     # llama-swap on the GPU PC: serves every recipe-parser model (ASR, OCR, SLM) over the LAN
-    LLAMA_SWAP_URL: str = "http://192.168.31.49:8080"
+    LLAMA_SWAP_URL: str
     # Recipe API (`/api/recipes`): `X-API-Key` for callers; unset disables the routes (503).
     RECIPE_API_KEY: SecretStr | None = None
     # HMAC-SHA256 key for the `X-Octo-Signature` webhook header; unset sends unsigned webhooks.
@@ -57,15 +59,33 @@ main_settings = MainSettings()
 class DBSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    QDRANT_URL: str = "http://localhost:6333"
     QDRANT_PREFER_GRPC: bool = False
     QDRANT_API_KEY: SecretStr | None = None
     QDRANT_TIMEOUT: int = 30
     # None leaves the client default (3 for the gRPC channel pool).
     QDRANT_POOL_SIZE: int | None = None
     QDRANT_CHECK_COMPATIBILITY: bool = True
+    QDRANT_HTTP_PORT: str
+    QDRANT_GRPC_PORT: str
 
-    POSTGRES_URL: str = "postgresql+asyncpg://octo:octo@localhost:5555/octo"
+    @property
+    def QDRANT_URL(self):
+        return f"http://localhost:{self.QDRANT_HTTP_PORT}"
+
+    POSTGRES_PORT: str
+    POSTGRES_USER: str
+    POSTGRES_PASSWORD: str
+    POSTGRES_DB: str
+
+    @property
+    def POSTGRES_URL(self):
+        return (
+            f"postgresql+asyncpg://"
+            f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"@"
+            f"localhost:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        )
+
     POSTGRES_ECHO: bool = False
     # Pools are per worker process: with `gunicorn -w N` the ceiling against
     # Postgres is N * (POSTGRES_POOL_SIZE + POSTGRES_MAX_OVERFLOW).

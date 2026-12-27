@@ -1,51 +1,51 @@
 services:
-  app:
-    build: .
-    container_name: octo-api
-    ports:
-      - "8000:8000"
-    environment:
-      - POSTGRES_URL=postgresql+asyncpg://octo:octo@postgres:5432/octo
-      - QDRANT_URL=http://qdrant:6333
-      - TELEGRAM_API_URL=http://telegram-bot-api:8081
-      - TELEGRAM_FILES_PATH=/app/telegram_data
-    volumes:
-      - ./telegram_data:/app/telegram_data
-      - ./media_data:/app/media_data
-    depends_on:
-      qdrant:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
+#  app:
+#    build: .
+#    container_name: octo-api
+#    ports:
+#      - "8000:8000"
+#    environment:
+#      - POSTGRES_URL=postgresql+asyncpg://octo:octo@postgres:5432/octo
+#      - QDRANT_URL=http://qdrant:6333
+#      - TELEGRAM_API_URL=http://telegram-bot-api:8081
+#      - TELEGRAM_FILES_PATH=/app/telegram_data
+#    volumes:
+#      - ./telegram_data:/app/telegram_data
+#      - ./media_data:/app/media_data
+#    depends_on:
+#      qdrant:
+#        condition: service_started
+#      postgres:
+#        condition: service_healthy
+#    restart: unless-stopped
 
   qdrant:
     image: qdrant/qdrant:latest
-    restart: always
     container_name: qdrant
+    environment:
+      # Optional: Qdrant expects double underscores; empty string keeps auth disabled
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     ports:
-      - "6333:6333"
-      - "6334:6334"
-    expose:
-      - 6333
-      - 6334
-      - 6335
+      # Host ports come from .env; container ports stay 6333 (HTTP) and 6334 (gRPC)
+      - "127.0.0.1:${QDRANT_HTTP_PORT}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT}:6334"
     volumes:
       - ./qdrant_data:/qdrant/storage
+    restart: unless-stopped
 
   postgres:
     image: postgres:17-alpine
     container_name: postgres
     environment:
-      POSTGRES_USER: octo
-      POSTGRES_PASSWORD: octo
-      POSTGRES_DB: octo
+      POSTGRES_USER: ${POSTGRES_USER:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-}
     ports:
-      - "5555:5432"
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U octo -d octo"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -64,7 +64,7 @@ services:
       TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
       TELEGRAM_LOCAL: "1"
     ports:
-      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:${TELEGRAM_PORT}:8081"
     volumes:
       # Server queues (tqueue/webhooks binlogs); a named volume, so the nested mount point below
       # (named after the token) is not created on the host either.
