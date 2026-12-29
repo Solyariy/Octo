@@ -1,0 +1,53 @@
+# Virtual environments & Python build/cache artifacts
+/.venv/
+/.venv-cosmos/
+/venv/
+/env/
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+/.ruff_cache/
+/.mypy_cache/
+/.pytest_cache/
+/.coverage
+/build/
+/dist/
+
+# Secrets & local environment config (manage .env directly on the server)
+/.env.server
+/.env
+/.env.*
+/.envrc
+
+# Runtime data, caches, media & logs (never overwrite or delete server state)
+/media_data/
+/qdrant_data/
+/telegram_data/
+/models/
+/temp/
+/logs/
+*.log
+
+# Dev-only tools, docs, seeds & reference code
+/cli/
+/docs/
+/postman/
+/seeds/
+/legacy_gcs/
+/src/link_scrapers/scrapers-knowledge/
+/README.md
+/rsync_exclude.txt
+
+# VCS, IDE, agent & OS metadata
+/.git/
+/.gitignore
+/.idea/
+/.vscode/
+/.claude/
+/.pi/
+/.postman/
+/.ideavim
+/CLAUDE.md
+AGENTS.md
+.DS_Store
